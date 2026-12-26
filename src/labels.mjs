@@ -4,10 +4,11 @@ export function brief(question='',original='',folder=''){
  const text=raw.replace(/https?:\/\/\S+/gi,' ').replace(/[A-Za-z]:[\\/][^\s，。]+/g,' ').replace(/\s+/g,' ').trim()
  const known=raw.match(/\b(?:VS\s?Code|Codex|Dashboard|Windows|ChatGPT|Excel|PowerShell|Python|React|Node\.?js|DQ\d+\w*)\b/i)
  const explicit=raw.match(/([a-zA-Z][\w.-]{1,24}|[\u4e00-\u9fa5]{2,8})(?:这个|的)?项目(?:中|里|的|下|，|\s)/)?.[1]?.replace(/^(?:请|帮我|给|修复|排查|在|看看|这个)+/,'')
- const project=explicit||/codex-inline|\bcoex\b/i.test(raw)?'Codex':known?known[0].replace(/^codex$/i,'Codex').replace(/^dq/i,'DQ'):
+ const project=explicit||(/codex-inline|\bcoex\b/i.test(raw)?'Codex':known?known[0].replace(/^codex$/i,'Codex').replace(/^dq/i,'DQ'):
   raw.match(/(?:项目|仓库|目录)[「“\s]*([a-z][\w-]+)/i)?.[1]||
-  (/^(?:tools|games|workspace|desktop|downloads|documents|chatgpt)$/i.test(folder)?'':folder.slice(0,18))
+  (/^(?:tools|games|workspace|desktop|downloads|documents|chatgpt)$/i.test(folder)?'':folder.slice(0,18)))
  const problems=[
+  [/侧边栏.*(?:名字|标题|短句|短名)/,'侧栏短标题修复'],
   [/鹈鹕.*自行车/,'鹈鹕骑车动画'],
   [/快捷键|热键/,/截图/.test(text)?'截图快捷键冲突':/失效|没反应/.test(text)?'快捷键失效排查':'快捷键配置'],
   [/原图标|冷启动/,'原图标启动修复'],

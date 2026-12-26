@@ -1,3 +1,4 @@
+import {titleQueue} from './luna.mjs'
 import {watch,existsSync,readFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
@@ -14,6 +15,12 @@ const index=new SessionIndex(home),pages=new Map()
 const css=readFileSync(new URL('./inline.css',import.meta.url),'utf8')
 const cache=new Map()
 let accounts,dirty=true,delay,version=0
+const changes=new Map()
+const requestTitle=titleQueue((id,old,name,account)=>{
+ changes.set(id,{old,name,account})
+ dirty=true
+ refresh()
+})
 function scope(id){
  if(dirty){
   index.refresh()
@@ -27,9 +34,15 @@ function scope(id){
  if(!cache.has(account))cache.set(account,{account,sessions:index.sessions(account),results:new Map()})
  const state=cache.get(account)
  if(!state.names){
-  state.original=titles(home,accounts,account)
-  state.names=aliases(state.sessions,state.original)
-  state.labels=[...state.names].map(([id,name])=>[id,name,state.original.get(id)])
+  state.native=titles(home,accounts,account)
+  state.names=aliases(state.sessions,state.native)
+  state.changes=[]
+  for(const [key,item] of changes){
+   if(item.account!==account)continue
+   if(state.native.get(key)!==item.name){changes.delete(key);continue}
+   if([...state.native.values()].includes(item.old))continue
+   state.changes.push([key,item.old,item.name])
+  }
  }
  return state
 }
@@ -53,6 +66,11 @@ function history(id,filters){
  return state.results.get(key)
 }
 function refresh(){for(const p of pages.values())p.update()}
+const titleIndex=join(home,'session_index.jsonl')
+if(existsSync(titleIndex))watch(titleIndex,()=>{
+ dirty=true
+ if(!delay)delay=setTimeout(()=>{delay=null;refresh()},350)
+}).on('error',()=>{dirty=true})
 for(const dir of ['sessions','archived_sessions']){
  const root=join(home,dir)
  if(existsSync(root))watch(root,{recursive:true},(_,name)=>{
@@ -63,15 +81,17 @@ for(const dir of ['sessions','archived_sessions']){
 }
 function attach(target){
  const socket=new WebSocket(target.webSocketDebuggerUrl)
- let seq=0,active,started=false
+ let seq=0,active,lastId,started=false
  const send=(method,params)=>socket.readyState===1&&socket.send(JSON.stringify({method,params,id:++seq}))
  const evaluate=expression=>send('Runtime.evaluate',{expression,returnByValue:true})
  const deliver=(name,value)=>evaluate('window.__codexInlineV2?.'+name+'('+JSON.stringify(value)+')')
  function update(){
   if(active===undefined)return
   try{
-   const state=scope(active)
-   deliver('update',{id:active,version,labels:state?.labels,...(state?snapshot(state.sessions,active):{})})
+   if(active)lastId=active
+   const state=lastId&&scope(lastId)
+   if(active&&state)requestTitle(state.sessions.get(active),state.native.get(active))
+   deliver('update',{id:active,version,changes:state?.changes||[],...(active&&state?snapshot(state.sessions,active):{})})
   }catch{dirty=true;deliver('update',{id:active,error:true,version})}
  }
  function mount(){

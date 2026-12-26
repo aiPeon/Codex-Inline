@@ -41,7 +41,8 @@ export function aliases(sessions,names){
  for(const s of sessions.values()){
   if(s.parent||s.guardian)continue
   const original=names.get(s.id)||''
-  const name=brief(s.question,original,s.project)||day(s.at)+' · '+s.id.slice(-5)
+  if(original){labels.set(s.id,original);continue}
+  const name=brief(s.question,'',s.project)||day(s.at)+' · '+s.id.slice(-5)
   const n=(used.get(name)||0)+1
   used.set(name,n)
   labels.set(s.id,n===1?name:name+' · '+n)

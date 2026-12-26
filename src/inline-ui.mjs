@@ -69,39 +69,6 @@ export function install(css,historyView,countdown,day,cycleView,forecast){
  const tabs=['上下文','额度','历史','周期'].map((t,i)=>button(nav,t,()=>show(anchor,i,true)))
  const pages=tabs.map(()=>el('div',panel,null,'page'))
  const fmt=n=>n==null?'—':n>=1e9?+(n/1e9).toFixed(2)+'B':n>=1e6?+(n/1e6).toFixed(2)+'M':n>=1000?+(n/1000).toFixed(1)+'K':String(n)
- const originals=new Map(),byTitle=new Map(),labels=new Map()
- const aliasStyle=el('style',document.head,'[data-inline-alias]{font-size:0!important}[data-inline-alias]::after{content:attr(data-inline-alias);font-size:var(--alias-size);line-height:inherit}')
- function sidebar(){
-  for(const row of document.querySelectorAll('[data-app-action-sidebar-thread-row]')){
-   const name=row.querySelector('[dir] > span:only-child')||row.querySelector('[dir] > span')
-   if(!name||name.children.length)continue
-   const raw=name.textContent.trim(),id=uuid(row.dataset.appActionSidebarThreadId)
-   const alias=id?labels.get(id):byTitle.get(raw)
-   if(!alias||alias===raw){
-    if(name.hasAttribute('data-inline-alias'))restore(name)
-    continue
-   }
-   if(!name.hasAttribute('data-inline-alias')){
-    name.style.setProperty('--alias-size',getComputedStyle(name).fontSize)
-    name.dataset.inlineOldTitle=name.getAttribute('title')??''
-   }
-   if(name.dataset.inlineAlias!==alias)name.dataset.inlineAlias=alias
-   if(name.title!==raw)name.title=raw
-  }
- }
- function restore(n){
-  if(n.dataset.inlineOldTitle)n.title=n.dataset.inlineOldTitle
-  else n.removeAttribute('title')
-  delete n.dataset.inlineOldTitle;delete n.dataset.inlineAlias;n.style.removeProperty('--alias-size')
- }
- function applyLabels(items=[]){
-  labels.clear();originals.clear();byTitle.clear()
-  for(const [id,name,title] of items){
-   labels.set(id,name);originals.set(id,title)
-   if(title)byTitle.set(title,byTitle.has(title)?null:name)
-  }
-  sidebar()
- }
  const line=(parent,label)=>{
   const row=el('div',parent,null,'line')
   el('span',row,label,'muted')
@@ -146,7 +113,7 @@ export function install(css,historyView,countdown,day,cycleView,forecast){
  pages[3].classList.add('cycles')
  const cycles=cycleView(pages[3],{el,button,fmt,date,forecast,current:()=>current,active:()=>page===3,
   expand:value=>{if(page===3)panel.classList.toggle('wide',value)}})
- const history=historyView(pages[2],{el,button,day,active:()=>page===3?-1:page,current:()=>current,quota:rank,fmt,original:id=>originals.get(id),open:j=>show(anchor,j,true,true)})
+ const history=historyView(pages[2],{el,button,day,active:()=>page===3?-1:page,current:()=>current,quota:rank,fmt,open:j=>show(anchor,j,true,true)})
  function position(){
   if(page<0)return
   const r=bar.getBoundingClientRect()
@@ -308,14 +275,38 @@ export function install(css,historyView,countdown,day,cycleView,forecast){
   host.style.top=warning||!origin?'':r.top-origin.top+(r.height-host.offsetHeight)/2+'px'
   position()
  }
+ let changes=[]
+ const style=el('style',document.head,'[data-inline-pending]{font-size:0!important}[data-inline-pending]::after{content:attr(data-inline-pending);font-size:var(--inline-size)}')
+ function clearPending(n){
+  delete n.dataset.inlinePending
+  n.style.removeProperty('--inline-size')
+ }
+ function syncTitles(){
+  if(!changes.length&&!document.querySelector('[data-inline-pending]'))return
+  const rows=[...document.querySelectorAll('[data-app-action-sidebar-thread-row]')]
+  const matches=new Set()
+  for(const row of rows){
+   const n=row.querySelector('[dir] > span:only-child')||row.querySelector('[dir] > span')
+   if(!n||n.children.length)continue
+   const id=uuid(row.dataset.appActionSidebarThreadId)
+   const hit=changes.filter(([key,old])=>old===n.textContent.trim()&&(!id||id===key))
+   if(hit.length!==1)continue
+   matches.add(n)
+   if(!n.dataset.inlinePending)n.style.setProperty('--inline-size',getComputedStyle(n).fontSize)
+   if(n.dataset.inlinePending!==hit[0][2])n.dataset.inlinePending=hit[0][2]
+  }
+  document.querySelectorAll('[data-inline-pending]').forEach(n=>{if(!matches.has(n))clearPending(n)})
+ }
  function sync(){
   frame=0
-  sidebar()
+  syncTitles()
   const editor=[...document.querySelectorAll('[data-codex-composer][contenteditable=true]')].find(visible)
   const warning=!editor&&[...document.querySelectorAll('aside[role=alert]')].find(n=>visible(n)&&/另一个应用|another app/i.test(n.textContent))
   const f=warning?warning.parentElement:editor?.closest('[data-composer-rows],[class*="ComposerLayoutFooter-"]')
   const m=warning||f&&[...f.querySelectorAll('button')].find(n=>visible(n)&&(/^(gpt|o[134]|codex|auto|自动)/i.test(n.innerText.trim())||n.closest('[class*="composer-control"]')&&n.innerText.trim()))
-  if(!m){close(false,true);clearTimeout(tick);host.remove();footer=model=null;current=undefined;ready=false;resize.disconnect();return}
+  if(!m){close(false,true);clearTimeout(tick);host.remove();footer=model=null;ready=false;resize.disconnect()
+   if(current!==''){current='';last={};window.__requestCodexUsage('')}
+   return}
   let changed=footer!==f||model!==m||host.parentNode!==f
   if(changed){
    footer=f;model=m;resize.disconnect();resize.observe(f);resize.observe(m)
@@ -327,7 +318,7 @@ export function install(css,historyView,countdown,day,cycleView,forecast){
   }
   const id=warning?uuid([...document.querySelectorAll('[data-app-action-sidebar-thread-active=true]')].find(n=>n.dataset.appActionSidebarThreadId)?.dataset.appActionSidebarThreadId)||resolve(f):resolve(f)
   if(current!==id||changed){
-   current=id;revision++;ready=false;applyLabels()
+   current=id;revision++;ready=false
    close(false,true);blocked=-1;history.reset();cycles.reset();last={};paint()
    window.__requestCodexUsage(id)
   }
@@ -344,11 +335,13 @@ export function install(css,historyView,countdown,day,cycleView,forecast){
   update(data){
    if(current!==data.id)return
    const changed=last.version!==data.version||last.error!==data.error
-   last=data;ready=!data.error;paint();place()
-   if(changed){applyLabels(data.labels);if(page===3)cycles.refresh();else if(page>=1)history.refresh()}
+   if(data.changes){changes=data.changes;syncTitles()}
+   last=data;ready=!data.error
+   if(footer){paint();place()}
+   if(changed){if(page===3)cycles.refresh();else if(page>=1)history.refresh()}
   },
-  status(){return {build:8,page,pinned,current,ready,revision,mounted:!!host.offsetWidth,values:[...bar.querySelectorAll("[data-full],.session-total span:last-child")].map(n=>n.textContent),x:host.getBoundingClientRect().x,y:host.getBoundingClientRect().y,model:model?.getBoundingClientRect().x}},
-  dispose(){document.querySelectorAll('[data-inline-alias]').forEach(restore);aliasStyle.remove();controller.abort();close(false,true);clearTimeout(tick);obs.disconnect();resize.disconnect();frame=0;removeEventListener('resize',schedule);host.remove();delete window[key]}
+  status(){return {build:12,page,pinned,current,ready,revision,mounted:!!host.offsetWidth,values:[...bar.querySelectorAll("[data-full],.session-total span:last-child")].map(n=>n.textContent),x:host.getBoundingClientRect().x,y:host.getBoundingClientRect().y,model:model?.getBoundingClientRect().x}},
+  dispose(){document.querySelectorAll('[data-inline-pending]').forEach(clearPending);style.remove();controller.abort();close(false,true);clearTimeout(tick);obs.disconnect();resize.disconnect();frame=0;removeEventListener('resize',schedule);host.remove();delete window[key]}
  }
  sync();return api.status()
 }

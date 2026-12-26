@@ -1,6 +1,10 @@
 # Codex Inline
 
-在 Windows 版 ChatGPT 的 Codex 输入框里显示上下文占用、缓存命中率、5 小时剩余额度和每周剩余额度。底栏 Σ 显示本会话自身累计 Tokens，含缓存输入，子代理另计。悬停上下文或额度可预览，单击固定，再点同一入口或按 Esc 收起。「历史」默认展示近 14 天的模型堆叠柱与区间排行。点柱子看当天，再点会话看消耗构成和子代理。返回保留上层筛选。历史页每次进入默认按 Tokens 降序。第四栏「周期」只按周额度画横条，左侧展示各主模型独用一周的估算和平均命中率。点任一横条展开右侧实际用量，再点收起。数据来自本地 Codex 日志，组件自身不发起模型请求。
+在 Windows 版 ChatGPT 的 Codex 输入框里显示上下文占用、缓存命中率、5 小时剩余额度和每周剩余额度。底栏 Σ 显示本会话自身累计 Tokens，含缓存输入，子代理另计。悬停上下文或额度可预览，单击固定，再点同一入口或按 Esc 收起。「历史」默认展示近 14 天的模型堆叠柱与区间排行。点柱子看当天，再点会话看消耗构成和子代理。返回保留上层筛选。历史页每次进入默认按 Tokens 降序。第四栏「周期」只按周额度画横条，左侧展示各主模型独用一周的估算和平均命中率。点任一横条展开右侧实际用量，再点收起。数据来自本地 Codex 日志，统计不发起模型请求。原生侧栏由 Codex 管理，历史面板读取最新会话标题。
+
+**可选功能 · [Luna 后台命名使用告知与开关](docs/luna.md)**
+
+新安装默认关闭。开启后，Inline 会调用模型生成简体中文短标题，消耗账号额度，并写入 Codex 原生会话名称。只使用统计功能无需开启。
 
 [本次实施与验收进度](docs/inline-progress.md) · [交互规格](docs/inline-usage-spec.md)
 
@@ -10,14 +14,14 @@
 
 ~~~powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Restore-Dashboard.ps1
-node --test tests/usage.test.mjs tests/cycles.test.mjs codex-dashboard/plugins/codex-dashboard/test/metrics.test.mjs
+node --test tests/*.test.mjs codex-dashboard/plugins/codex-dashboard/test/metrics.test.mjs
 ~~~
 
 ## 使用限制
 
 **原图标冷启动仍待单独处理。** 原开发机的桌面「Codex」快捷方式可以启动官方程序、加载组件，并把窗口归入任务栏原有的 ChatGPT 图标。完全退出后直接点商店版原图标，可能没有调试参数。此时启动器会复用现有进程，输出 `default-profile no-debug`，无法给它补加启动参数。任务栏合并只解决图标显示。不要将合并图标当作冷启动已验证。
 
-保留原账号、原配置、单实例和原任务栏图标。不要另建用户配置目录、另开测试客户端、固定额外图标、恢复独立悬浮窗或依赖手动选会话。避免常驻窗口轮询和额外模型请求。改动前确认是否有其他对话正在工作。
+保留原账号、原配置、单实例和原任务栏图标。不要另建用户配置目录、另开测试客户端、固定额外图标、恢复独立悬浮窗或依赖手动选会话。避免常驻窗口轮询和重复命名请求。改动前确认是否有其他对话正在工作。
 
 ## 启动和检查
 
@@ -52,7 +56,7 @@ Get-Content .\logs\inline-error.txt -Tail 10
 | `src/inline-worker.mjs` | 通过本机 CDP 连接官方页面，监听日志变化，按会话 ID 返回指标。另有定时刷新和断线检查。 |
 | `src/inline-ui.mjs` | 输入框底栏组件、详情弹层、切换监听。优先使用输入框所属会话 ID，再读取选中侧栏项。拒绝旧会话迟到的响应。 |
 | `src/cycles.mjs`、`src/cycle-ui.mjs` | 从同账号额度快照重建周期，按响应去重并汇总模型用量。依赖 metrics.mjs 的 windows 索引。 |
-| `src/labels.mjs` | 从首问、工作目录和已有标题生成本地短名，插件与原生侧栏共用。只改显示，悬停看原名。 |
+| `src/labels.mjs` | 仅在历史面板缺少原生标题时生成临时名称。 |
 | `src/usage.mjs`、`src/history-ui.mjs`、`src/inline.css` | 本地统计与账号隔离、历史视图、底栏及面板样式。 |
 | `tests/usage.test.mjs`、`tests/inline-smoke.mjs` | 模拟日志测试及当前会话内的交互测试。后者要求唯一宿主和 CODEX_THREAD_ID 匹配，会操作用量面板。 |
 | `src/inline-check.mjs` | 查询组件状态，以及一次性交接时检查任务结束状态。 |

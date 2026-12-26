@@ -1,5 +1,5 @@
 // Serialized into the renderer. Dates are local calendar dates, including across DST.
-export function historyView(page,{el,button,day,active,current,quota,open,fmt,original}){
+export function historyView(page,{el,button,day,active,current,quota,open,fmt}){
  const left=el('div',page,null,'column overview'),right=el('div',page,null,'column drill')
  const tip=el('div',page,null,'tooltip')
  tip.hidden=true
@@ -131,7 +131,7 @@ export function historyView(page,{el,button,day,active,current,quota,open,fmt,or
    const name=el('span',row,null,'name')
    if(models)dot(name,r.id)
    const text=el('span',name,r.name||r.id,'truncate')
-   text.title=models?r.id:original(r.id)||r.name
+   text.title=models?r.id:r.name
    if(models)el('span',row,share(r,total),'muted')
    el('span',row,fmt(r.total)).title=title(r)
    el('span',row,rate(r)).title=exact(r.cached)+' / '+exact(r.input)
@@ -240,7 +240,7 @@ export function historyView(page,{el,button,day,active,current,quota,open,fmt,or
   if(!r){el('div',root,'此范围内没有记录','empty');return}
   const stats=r.stats
   const line=el('div',root,null,'line')
-  el('strong',line,r.name,'truncate').title=original(r.id)||r.name
+  el('strong',line,r.name,'truncate').title=r.name
   el('span',line,fmt(r.total)+' tokens')
   const metrics=el('div',root,null,'facts')
   const speed=n=>n?n.toFixed(1)+' t/s':'—'
@@ -300,7 +300,7 @@ export function historyView(page,{el,button,day,active,current,quota,open,fmt,or
    const input=el('input',head,null,'find')
    input.placeholder='搜索会话';input.value=search
    input.oninput=()=>{search=input.value;render(true)}
-   const matches=data.threads.filter(t=>(t.name+' '+(original(t.id)||'')).toLowerCase().includes(search.trim().toLowerCase()))
+   const matches=data.threads.filter(t=>t.name.toLowerCase().includes(search.trim().toLowerCase()))
    rows(right,matches,data.subtotal,'会话','threads',t=>enter({thread:t.id}))
    if(typing){input.focus({preventScroll:true});input.setSelectionRange(caret,caret)}
   }
@@ -323,7 +323,7 @@ export function historyView(page,{el,button,day,active,current,quota,open,fmt,or
     source={range:win(),label:windowIndex?'本周额度窗口':'5 小时窗口'}
     stack=[];focus=model=null;thread=t.id;scroll=0;open(2)
    },'row models')
-   el('span',b,t.name,'truncate').title=original(t.id)||t.name
+   el('span',b,t.name,'truncate').title=t.name
    el('span',b,share(t,data.total),'muted');el('span',b,fmt(t.total));el('span',b,rate(t))
   }
   if(!data.threads.length)el('div',quota,'窗口内暂无本机记录','empty')

@@ -116,6 +116,7 @@ try {
   return
  }
  if(!$existing){
+  $env:INLINE_CODEX_EXE=Join-Path $pkg.InstallLocation 'app\resources\codex.exe'
   $child=Start-Process -FilePath $node -ArgumentList ('"'+$worker+'" '+$port+' '+$appId) -WindowStyle Hidden -WorkingDirectory $PSScriptRoot -RedirectStandardError (Join-Path $PSScriptRoot 'logs\inline-error.txt') -PassThru
   if($child.WaitForExit(1200)){throw 'Inline worker exited. See logs\inline-error.txt.'}
  }
