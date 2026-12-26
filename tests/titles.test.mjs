@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
+import {appendFileSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {titles,aliases} from '../src/usage.mjs'
@@ -35,7 +35,7 @@ test('queue returns immediately, deduplicates and preserves a rename during infe
  const running=new Promise(resolve=>started=resolve)
  const s={id:'a',account:'one',question:'我需要安装 Codex 监控插件'}
  let current=s.question
- const request=titleQueue(()=>writes++,{enabled:true,graceMs:0,readTitle:()=>current,run:()=>{calls++;started();return new Promise(resolve=>release=resolve)},
+ const request=titleQueue(()=>writes++,{enabled:true,takeFailure:()=>true,readTitle:()=>current,run:()=>{calls++;started();return new Promise(resolve=>release=resolve)},
   save:async(id,old)=>old===current,log:()=>{}})
  const job=request(s,current)
  assert.equal(request(s,current),undefined)
@@ -47,7 +47,7 @@ test('queue returns immediately, deduplicates and preserves a rename during infe
  assert.equal(calls,1)
 })
 test('failed generation never writes a title',async()=>{
- const request=titleQueue(assert.fail,{enabled:true,graceMs:0,readTitle:()=>question,run:async()=>null,save:assert.fail,log:()=>{}})
+ const request=titleQueue(assert.fail,{enabled:true,takeFailure:()=>true,readTitle:()=>question,run:async()=>null,save:assert.fail,log:()=>{}})
  const question='整理历史用量'
  await request({id:'a',account:'one',question},question)
 })
@@ -72,20 +72,20 @@ test('match visible Markdown labels, including long URL and embedded thread link
  assert.deepEqual(topics('['+url+']('+url+')会话的消耗优化'),['会话消耗','优化'])
  assert.deepEqual(topics('后台修改会话标题没生效'),['会话标题','排查失效原因','后台'])
 })
-test('retry transient errors only once and reuse generated title without logging text',async()=>{
+test('never retry a failed call or log title text',async()=>{
  for(const failure of ['generate','rename','changed']){
   let runs=0,writes=0
   const events=[],question='私有项目会话标题'
-  const request=titleQueue(assert.fail,{enabled:true,graceMs:0,readTitle:()=>question,run:async()=>{
+  const request=titleQueue(assert.fail,{enabled:true,takeFailure:()=>true,readTitle:()=>question,run:async()=>{
    runs++
    if(failure==='generate')throw Error(question)
    return '私有项目命名'
   },save:async()=>{writes++;if(failure==='rename')throw Error(question);return false},
-  log:(...args)=>events.push(args.join(' ')),retryMs:0})
+  log:(...args)=>events.push(args.join(' '))})
   await request({id:'a',account:'one',question},question)
-  assert.equal(runs,failure==='generate'?2:1)
-  assert.equal(writes,failure==='generate'?0:failure==='rename'?2:1)
-  assert.equal(events.length,failure==='changed'?1:2)
+  assert.equal(runs,1)
+  assert.equal(writes,failure==='generate'?0:1)
+  assert.equal(events.length,1)
   assert.doesNotMatch(events.join(' '),/私有/)
  }
 })
@@ -107,32 +107,62 @@ test('disabled queue never schedules a model call or rename',()=>{
  assert.equal(request({id:'a',account:'one',question},question),undefined)
 })
 
-test('native titles get 20 seconds before fallback and unreadable titles are skipped',async t=>{
- t.mock.timers.enable({apis:['setTimeout']})
- const question='优化会话消耗',names=new Map(),runs=[],saved=[],events=[]
- const request=titleQueue(id=>saved.push(id),{enabled:true,readTitle:s=>names.get(s.id),
-  run:async q=>{runs.push(q);return '会话消耗优化'},save:async()=>true,
-  log:(...args)=>events.push(args.at(-1))})
- const jobs=['native','fallback','missing'].map(id=>{
-  names.set(id,question)
-  return request({id,question,account:'one'},question)
- })
- t.mock.timers.tick(19999)
- await new Promise(resolve=>setImmediate(resolve))
- assert.deepEqual(runs,[])
- names.set('native','原生标题')
- names.delete('missing')
- t.mock.timers.tick(1)
- await Promise.all(jobs)
- assert.deepEqual(runs,[question])
- assert.deepEqual(saved,['fallback'])
- assert.deepEqual(events,['skip-changed','renamed','skip-unreadable'])
+import {failureGate,watchFailures} from '../src/title-failures.mjs'
+const now=Date.now()
+const uuid=ms=>ms.toString(16).padStart(12,'0').replace(/^(.{8})/,'$1-')+'-7000-8000-000000000001'
+const line=new Date(now).toISOString()+' warning [ThreadMetadataGenerationService] Failed to generate thread title errorName=TypeError'
+test('only fresh native errors qualify, once and with one nearby main thread',()=>{
+ const gate=failureGate(now)
+ const id=uuid(now+120),sessions=new Map([[id,{id}]])
+ assert.equal(gate.record(line.replace('title','description'),now),false)
+ assert.equal(failureGate(now+1).record(line,now+1),false)
+ assert.equal(gate.record(line,now),true)
+ assert.equal(gate.record(line,now),false)
+ assert.equal(gate.take(uuid(now-10000),sessions,now),false)
+ assert.equal(gate.take(id,sessions,now),true)
+ assert.equal(gate.take(id,sessions,now),false)
+ const other=uuid(now-300)
+ sessions.set(other,{id:other})
+ const ambiguous=failureGate(now)
+ ambiguous.record(line,now)
+ assert.equal(ambiguous.take(id,sessions,now),false)
+ assert.equal(ambiguous.take(other,sessions,now),false)
 })
-test('a native rename during retry backoff prevents another model call',async()=>{
- const question='优化会话消耗'
- let current=question,calls=0
- const request=titleQueue(assert.fail,{enabled:true,graceMs:0,retryMs:0,readTitle:()=>current,
-  run:async()=>{calls++;current='原生标题';throw Error('transient')},save:assert.fail,log:()=>{}})
- await request({id:'retry',question,account:'one'},question)
- assert.equal(calls,1)
+test('no timeout fallback, then a logged failure permits one call after recheck',async()=>{
+ const id=uuid(now-800),question='优化会话消耗',s={id,question,account:'one'}
+ for(const current of [question,'手动改名',undefined]){
+  const gate=failureGate(now)
+  let runs=0,saved=0
+  const request=titleQueue(()=>saved++,{enabled:true,readTitle:()=>current,
+   takeFailure:()=>gate.take(id,new Map([[id,s]]),now),
+   run:async()=>{runs++;return '会话消耗优化'},save:async()=>true,log:()=>{}})
+  assert.equal(request(s,question),undefined)
+  gate.record(line,now)
+  await request(s,question)
+  assert.equal(request(s,question),undefined)
+  assert.equal(runs,current===question?1:0)
+  assert.equal(saved,runs)
+ }
+})
+
+test('desktop watcher ignores stale, foreign and partial lines', {timeout:5000}, async t=>{
+ const root=mkdtempSync(join(tmpdir(),'inline-watch-'))
+ const stop=new AbortController()
+ t.after(()=>{stop.abort();rmSync(root,{recursive:true,force:true})})
+ const file=join(root,'codex-desktop-example-123-t0-i1-000000-0.log')
+ const error=' warning [ThreadMetadataGenerationService] Failed to generate thread title errorName=TypeError'
+ writeFileSync(file,new Date(Date.now()-60000).toISOString()+error+'\n')
+ let notify,count=0
+ const ready=new Promise(resolve=>notify=resolve)
+ const take=watchFailures([root],123,()=>{count++;notify()},stop.signal)
+ const time=Date.now(),id=uuid(time)
+ const entry=new Date(time).toISOString()+error
+ writeFileSync(file.replace('-123-','-321-'),entry+'\n')
+ appendFileSync(file,entry)
+ await new Promise(resolve=>setTimeout(resolve,100))
+ assert.equal(count,0)
+ appendFileSync(file,'\n')
+ await ready
+ assert.equal(count,1)
+ assert.equal(take(id,new Map([[id,{id}]])),true)
 })

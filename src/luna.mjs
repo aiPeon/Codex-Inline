@@ -83,42 +83,30 @@ export function lunaEnabled(value=process.env.INLINE_LUNA,marker=new URL('../.in
 }
 
 export function titleQueue(done,{readTitle,run=generate,save=rename,log=console.error,
- retryMs=3000,enabled=lunaEnabled(),graceMs=20000}){
+ takeFailure,enabled=lunaEnabled()}){
  if(!enabled)return ()=>{}
 
  const pending=new Set()
  let queue=Promise.resolve()
  return function request(s,title){
-  if(!automatic(s,title)||pending.has(s.id))return
+  if(!automatic(s,title)||pending.has(s.id)||!takeFailure(s))return
   pending.add(s.id)
   const report=status=>log(new Date().toISOString(),'Luna',s.id.slice(-8),status)
   if(topics(s.question).length<2){report('skip-topics');return}
-  // Grace periods overlap. Only generation and writes are serialized.
-  return new Promise(resolve=>setTimeout(resolve,graceMs)).then(()=>{
-   queue=queue.then(processTitle).catch(()=>report('refresh-failed'))
-   return queue
-  })
-  async function processTitle(){
+  queue=queue.then(async()=>{
+   let current
+   try{current=readTitle(s)}catch{return report('skip-unreadable')}
+   if(!current)return report('skip-unreadable')
+   if(current!==title)return report('skip-changed')
    let name
-   for(let attempt=1;attempt<=2;attempt++){
-    let current
-    try{current=readTitle(s)}catch{return report('skip-unreadable')}
-    if(!current)return report('skip-unreadable')
-    if(current!==title)return report('skip-changed')
-    try{
-     name??=await run(s.question)
-     if(!valid(name)||name===title)return report('skip-output')
-     if(!await save(s.id,title,name))return report('skip-changed')
-     break
-    }catch{
-     const stage=name?'rename':'generate'
-     if(attempt===2)return report(stage+'-failed')
-     report(stage+'-retry')
-     await new Promise(resolve=>setTimeout(resolve,retryMs))
-    }
-   }
+   try{name=await run(s.question)}catch{return report('generate-failed')}
+   if(!valid(name)||name===title)return report('skip-output')
+   try{
+    if(!await save(s.id,title,name))return report('skip-changed')
+   }catch{return report('rename-failed')}
    report('renamed')
    done(s.id,title,name,s.account)
-  }
+  }).catch(()=>report('refresh-failed'))
+  return queue
  }
 }

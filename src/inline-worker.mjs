@@ -1,4 +1,5 @@
-import {titleQueue} from './luna.mjs'
+import {watchFailures} from './title-failures.mjs'
+import {titleQueue,lunaEnabled} from './luna.mjs'
 import {watch,existsSync,readFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
@@ -16,11 +17,16 @@ const css=readFileSync(new URL('./inline.css',import.meta.url),'utf8')
 const cache=new Map()
 let accounts,dirty=true,delay,version=0
 const changes=new Map()
+const local=process.env.LOCALAPPDATA||join(homedir(),'AppData','Local')
+const takeFailure=lunaEnabled()&&watchFailures([
+ join(local,'Codex','Logs'),
+ join(local,'Packages',process.env.INLINE_PACKAGE_FAMILY||'OpenAI.Codex_2p2nqsd0c76g0','LocalCache','Local','Codex','Logs')
+],pid,refresh)
 const requestTitle=titleQueue((id,old,name,account)=>{
  changes.set(id,{old,name,account})
  dirty=true
  refresh()
-},{readTitle:s=>titles(home,accounts,s.account).get(s.id)})
+},{takeFailure:s=>takeFailure(s.id,scope(s.id).sessions),readTitle:s=>titles(home,accounts,s.account).get(s.id)})
 function scope(id){
  if(dirty){
   index.refresh()
