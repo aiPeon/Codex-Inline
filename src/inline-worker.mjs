@@ -20,7 +20,7 @@ const requestTitle=titleQueue((id,old,name,account)=>{
  changes.set(id,{old,name,account})
  dirty=true
  refresh()
-})
+},{readTitle:s=>titles(home,accounts,s.account).get(s.id)})
 function scope(id){
  if(dirty){
   index.refresh()

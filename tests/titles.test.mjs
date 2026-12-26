@@ -31,14 +31,15 @@ test('skip manual titles, unknown accounts, child and guardian sessions',()=>{
  assert.equal(automatic({...s,question},question.replace('\n',' ').slice(0,59)+'…'),true)
 })
 test('queue returns immediately, deduplicates and preserves a rename during inference',async()=>{
- let release,calls=0,writes=0
+ let release,started,calls=0,writes=0
+ const running=new Promise(resolve=>started=resolve)
  const s={id:'a',account:'one',question:'我需要安装 Codex 监控插件'}
  let current=s.question
- const request=titleQueue(()=>writes++,()=>{calls++;return new Promise(resolve=>release=resolve)},
-  async(id,old)=>old===current,()=>{},0,true)
+ const request=titleQueue(()=>writes++,{enabled:true,graceMs:0,readTitle:()=>current,run:()=>{calls++;started();return new Promise(resolve=>release=resolve)},
+  save:async(id,old)=>old===current,log:()=>{}})
  const job=request(s,current)
  assert.equal(request(s,current),undefined)
- await Promise.resolve()
+ await running
  current='我手动改的名字'
  release('安装 Codex 监控插件')
  await job
@@ -46,7 +47,7 @@ test('queue returns immediately, deduplicates and preserves a rename during infe
  assert.equal(calls,1)
 })
 test('failed generation never writes a title',async()=>{
- const request=titleQueue(()=>assert.fail(),async()=>null,async()=>assert.fail(),()=>{},0,true)
+ const request=titleQueue(assert.fail,{enabled:true,graceMs:0,readTitle:()=>question,run:async()=>null,save:assert.fail,log:()=>{}})
  const question='整理历史用量'
  await request({id:'a',account:'one',question},question)
 })
@@ -75,12 +76,12 @@ test('retry transient errors only once and reuse generated title without logging
  for(const failure of ['generate','rename','changed']){
   let runs=0,writes=0
   const events=[],question='私有项目会话标题'
-  const request=titleQueue(()=>assert.fail(),async()=>{
+  const request=titleQueue(assert.fail,{enabled:true,graceMs:0,readTitle:()=>question,run:async()=>{
    runs++
    if(failure==='generate')throw Error(question)
    return '私有项目命名'
-  },async()=>{writes++;if(failure==='rename')throw Error(question);return false},
-  (...args)=>events.push(args.join(' ')),0,true)
+  },save:async()=>{writes++;if(failure==='rename')throw Error(question);return false},
+  log:(...args)=>events.push(args.join(' ')),retryMs:0})
   await request({id:'a',account:'one',question},question)
   assert.equal(runs,failure==='generate'?2:1)
   assert.equal(writes,failure==='generate'?0:failure==='rename'?2:1)
@@ -101,7 +102,37 @@ test('fresh checkout is opt-in and an explicit environment setting takes priorit
  assert.equal(lunaEnabled('typo',marker),false)
 })
 test('disabled queue never schedules a model call or rename',()=>{
- const request=titleQueue(assert.fail,assert.fail,assert.fail,assert.fail,0,false)
+ const request=titleQueue(assert.fail,{enabled:false,readTitle:assert.fail,run:assert.fail,save:assert.fail})
  const question='修复会话标题'
  assert.equal(request({id:'a',account:'one',question},question),undefined)
+})
+
+test('native titles get 20 seconds before fallback and unreadable titles are skipped',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']})
+ const question='优化会话消耗',names=new Map(),runs=[],saved=[],events=[]
+ const request=titleQueue(id=>saved.push(id),{enabled:true,readTitle:s=>names.get(s.id),
+  run:async q=>{runs.push(q);return '会话消耗优化'},save:async()=>true,
+  log:(...args)=>events.push(args.at(-1))})
+ const jobs=['native','fallback','missing'].map(id=>{
+  names.set(id,question)
+  return request({id,question,account:'one'},question)
+ })
+ t.mock.timers.tick(19999)
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(runs,[])
+ names.set('native','原生标题')
+ names.delete('missing')
+ t.mock.timers.tick(1)
+ await Promise.all(jobs)
+ assert.deepEqual(runs,[question])
+ assert.deepEqual(saved,['fallback'])
+ assert.deepEqual(events,['skip-changed','renamed','skip-unreadable'])
+})
+test('a native rename during retry backoff prevents another model call',async()=>{
+ const question='优化会话消耗'
+ let current=question,calls=0
+ const request=titleQueue(assert.fail,{enabled:true,graceMs:0,retryMs:0,readTitle:()=>current,
+  run:async()=>{calls++;current='原生标题';throw Error('transient')},save:assert.fail,log:()=>{}})
+ await request({id:'retry',question,account:'one'},question)
+ assert.equal(calls,1)
 })

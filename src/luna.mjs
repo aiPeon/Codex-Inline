@@ -82,7 +82,8 @@ export function lunaEnabled(value=process.env.INLINE_LUNA,marker=new URL('../.in
  return value==null ? existsSync(marker) : value==='1'
 }
 
-export function titleQueue(done,run=generate,save=rename,log=console.error,retryMs=3000,enabled=lunaEnabled()){
+export function titleQueue(done,{readTitle,run=generate,save=rename,log=console.error,
+ retryMs=3000,enabled=lunaEnabled(),graceMs=20000}){
  if(!enabled)return ()=>{}
 
  const pending=new Set()
@@ -92,9 +93,18 @@ export function titleQueue(done,run=generate,save=rename,log=console.error,retry
   pending.add(s.id)
   const report=status=>log(new Date().toISOString(),'Luna',s.id.slice(-8),status)
   if(topics(s.question).length<2){report('skip-topics');return}
-  queue=queue.then(async()=>{
+  // Grace periods overlap. Only generation and writes are serialized.
+  return new Promise(resolve=>setTimeout(resolve,graceMs)).then(()=>{
+   queue=queue.then(processTitle).catch(()=>report('refresh-failed'))
+   return queue
+  })
+  async function processTitle(){
    let name
    for(let attempt=1;attempt<=2;attempt++){
+    let current
+    try{current=readTitle(s)}catch{return report('skip-unreadable')}
+    if(!current)return report('skip-unreadable')
+    if(current!==title)return report('skip-changed')
     try{
      name??=await run(s.question)
      if(!valid(name)||name===title)return report('skip-output')
@@ -109,7 +119,6 @@ export function titleQueue(done,run=generate,save=rename,log=console.error,retry
    }
    report('renamed')
    done(s.id,title,name,s.account)
-  }).catch(()=>report('refresh-failed'))
-  return queue
+  }
  }
 }
