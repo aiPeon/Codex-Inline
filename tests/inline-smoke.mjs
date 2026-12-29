@@ -101,6 +101,9 @@ await withTarget(targets[0],async run=>{
    }
    get('.cycle-close').click()
    if(prior){
+    // The default range may include up to four periods. Set both bounds.
+    const start=all('.cycle-range select')[0]
+    start.selectedIndex=1;start.dispatchEvent(new Event('change'))
     const end=all('.cycle-range select')[1]
     end.selectedIndex=1;end.dispatchEvent(new Event('change'))
     if(all('.cycle-bars button').length!==1||get('.cycle-range select:last-child').value!=='0')return false
