@@ -19,9 +19,7 @@ function Get-InlinePort($item){
  if($null -eq $item){return 0}
  return [int]([regex]::Match($item.CommandLine,'--remote-debugging-port=(\d+)').Groups[1].Value)
 }
-function Set-OriginalTaskbarGroup([int]$ProcessId){
- # Direct launches of the Store executable can lack the packaged taskbar ID.
- $target=$pkg.PackageFamilyName+'!App'
+function Set-InlineTaskbarGroup([int]$ProcessId){
  try{
   if(!('TaskWin' -as [type])){Add-Type -Path (Join-Path $PSScriptRoot 'src\TaskWin.cs')}
   $p=Get-Process -Id $ProcessId
@@ -30,9 +28,9 @@ function Set-OriginalTaskbarGroup([int]$ProcessId){
    $p.Refresh()
   }
   if($p.Path -eq $exe -and $p.MainWindowHandle -ne 0){
-   [TaskWin]::Group($p.MainWindowHandle,$p.Id,$target)
-   Write-Status "Grouped main window under $target"
-  }
+   [TaskWin]::Group($p.MainWindowHandle,$p.Id)
+   Write-Status "Grouped main window $ProcessId under $([TaskWin]::AppId)"
+  }else{Write-Status "Taskbar grouping: no matching main window for $ProcessId"}
  }catch{Write-Status "Taskbar grouping: $($_.Exception.Message)"}
 }
 $guard=New-Object Threading.Mutex($false,'Local\CodexInlineDefaultLaunch')
@@ -97,7 +95,7 @@ try {
  }
  $appId=$main.ProcessId
  $port=Get-InlinePort $main
- if($port -and !$Check){Set-OriginalTaskbarGroup $appId}
+ if(!$Check){Set-InlineTaskbarGroup $appId}
  if(!$port){
   "window=$appId default-profile no-debug"
   Write-Status 'Reused existing standard app. No second instance launched.'

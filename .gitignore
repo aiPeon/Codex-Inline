@@ -9,6 +9,7 @@
 *.zip
 *.lnk
 *.exe
+/chatgpt-app-*.ico
 *.jsonl
 *.sqlite*
 .env*
