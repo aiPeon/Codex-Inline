@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync,statSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-import { dreamTargets,withTarget } from '../codex-dashboard/plugins/codex-dashboard/runtime/dream.mjs'
+import { desktopPages,withTarget } from './desktop.mjs'
 const [action,arg,turn]=process.argv.slice(2)
 const root=join(process.env.CODEX_HOME||join(homedir(),'.codex'),'sessions')
 function last(file){
@@ -15,7 +15,7 @@ function last(file){
 }
 if(action==='check'){
  let verified=false
- for(const target of await dreamTargets({port:Number(arg)})){
+ for(const target of await desktopPages({port:Number(arg)})){
   const state=await withTarget(target,r=>r('window.__codexInlineV2?.status()'))
   if(!state)continue
   console.log(JSON.stringify({build:state.build,mounted:state.mounted,ready:state.ready,metrics:state.values,hasThread:!!state.current}))

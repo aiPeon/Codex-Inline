@@ -1,0 +1,25 @@
+name: Windows checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    strategy:
+      matrix:
+        node: [22, 26]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Test local modules
+        shell: pwsh
+        run: |
+          $files = (Get-ChildItem tests -Filter '*.test.mjs').FullName
+          node --test $files
+      - run: node examples/demo.mjs
+      - run: node tests/refresh-smoke.mjs

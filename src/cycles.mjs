@@ -1,4 +1,4 @@
-import {samples} from '../codex-dashboard/plugins/codex-dashboard/runtime/metrics.mjs'
+import {samples} from './metrics.mjs'
 
 const week=10080
 // A percentage may bounce around a rounding boundary within the same week.

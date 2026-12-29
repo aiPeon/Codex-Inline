@@ -1,7 +1,7 @@
 import {brief} from './labels.mjs'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {samples,quotaFor} from '../codex-dashboard/plugins/codex-dashboard/runtime/metrics.mjs'
+import {samples,quotaFor} from './metrics.mjs'
 
 export function day(at){
  const d=new Date(at)

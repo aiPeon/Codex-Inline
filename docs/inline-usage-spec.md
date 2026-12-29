@@ -77,7 +77,7 @@ Build 13 的周分期、新会话初值和前台刷新见[额度刷新与统一�
 
 ## 6. 数据约定与实施边界
 
-[inline-worker.mjs](../src/inline-worker.mjs) 分别推送当前状态和按需查询的区间统计。[metrics.mjs](../codex-dashboard/plugins/codex-dashboard/runtime/metrics.mjs) 的 SessionIndex 已保留会话、父级、时间、模型和用量。现成 history 以 UTC+8 汇总，models 限所选会话及其子任务，threads 最多 40 条。历史页需从完整索引按需聚合，不能直接拿这些摘要代替。
+[inline-worker.mjs](../src/inline-worker.mjs) 分别推送当前状态和按需查询的区间统计。[metrics.mjs](../src/metrics.mjs) 的 SessionIndex 已保留会话、父级、时间、模型和用量。独立面板以 UTC+8 汇总，models 限所选会话及其子任务，threads 最多 40 条。历史页需从完整索引按需聚合，不能直接拿这些摘要代替。
 
 1. 先隔离账号，再合并同会话的活动和归档记录。账号无法确认时显示范围不可用，不混入其他账号。标题可按 ID 从本地 session_index.jsonl 读取，短名提取仅使用首问的有限片段，不能写回原始记录。
 2. 沿用 samples 的现代记录优先规则，仅补首条现代记录之前的旧样本。相同响应 ID 去重，缺 ID 沿用会话内稳定键。按记录发生时的模型和本地日期归类，跨日会话拆到不同天。自选结束日包含当天，截止次日零点之前。

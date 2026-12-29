@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {SessionIndex} from '../codex-dashboard/plugins/codex-dashboard/runtime/metrics.mjs'
+import {SessionIndex} from '../src/metrics.mjs'
 import {aggregate,snapshot,day} from '../src/usage.mjs'
 import {countdown} from '../src/inline-ui.mjs'
 

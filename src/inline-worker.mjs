@@ -3,8 +3,8 @@ import {automatic,titleQueue,lunaEnabled} from './luna.mjs'
 import {watch,existsSync,readFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
-import {SessionIndex} from '../codex-dashboard/plugins/codex-dashboard/runtime/metrics.mjs'
-import {dreamTargets} from '../codex-dashboard/plugins/codex-dashboard/runtime/dream.mjs'
+import {SessionIndex} from './metrics.mjs'
+import {desktopPages} from './desktop.mjs'
 import {aggregate,day,snapshot,titles,aliases} from './usage.mjs'
 import {cycles,forecast,weeklyPeriods} from './cycles.mjs'
 import {cycleView} from './cycle-ui.mjs'
@@ -191,7 +191,7 @@ let failures=0
 async function scan(){
  try{process.kill(pid,0)}catch{process.exit()}
  try{
-  const list=await dreamTargets({port})
+  const list=await desktopPages({port})
   for(const t of list)if(!pages.has(t.id))attach(t)
   failures=0
  }catch{if(++failures>15)process.exit(1)}

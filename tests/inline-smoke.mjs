@@ -1,9 +1,9 @@
 // Explicit local acceptance test. Only exercise the installed component in this turn.
 import assert from 'node:assert/strict'
 import {setTimeout as wait} from 'node:timers/promises'
-import {dreamTargets,withTarget} from '../codex-dashboard/plugins/codex-dashboard/runtime/dream.mjs'
+import {desktopPages,withTarget} from '../src/desktop.mjs'
 const port=Number(process.argv[2])
-const targets=await dreamTargets({port})
+const targets=await desktopPages({port})
 assert.equal(targets.length,1)
 const id=process.env.CODEX_THREAD_ID
 assert.ok(id)

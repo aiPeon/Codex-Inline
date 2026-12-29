@@ -111,6 +111,7 @@ try {
  if($Check){
   "window=$appId worker=$($existing.ProcessId) loopback=$($listen.LocalAddress)"
   & $node $probe check $port
+  if($LASTEXITCODE -ne 0){throw 'No ready Inline composer detected.'}
   return
  }
  if(!$existing){

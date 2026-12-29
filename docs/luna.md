@@ -29,7 +29,7 @@ New-Item -ItemType File -Path .\.inline-luna -Force
 Remove-Item -LiteralPath .\.inline-luna -ErrorAction SilentlyContinue
 ~~~
 
-后台进程启动时读取设置。如果 Inline 已运行，请等当前任务结束，从托盘完全退出 Codex，再按 [README](../README.md#启动和检查) 启动。重复启动脚本可能复用旧进程。
+后台进程启动时读取设置。如果 Inline 已运行，请等当前任务结束，从托盘完全退出 Codex，再按 [README](../README.zh-CN.md#启动和检查) 启动。重复启动脚本可能复用旧进程。
 
 也可在启动前设置环境变量 INLINE_LUNA，优先级高于文件。值 1 开启，0 强制关闭，其他已设置的值按关闭处理。清除变量后恢复文件设置。
 

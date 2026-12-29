@@ -29,7 +29,7 @@
 
 **验收**　不发消息、不产生新日志，模拟后台额度变化后返回旧会话，应主动发起一次查询，响应后更新底栏和详情。覆盖跨到期、断网恢复和快速切换账号，刷新不打断输入或重置面板。
 
-**验证记录**　Windows 客户端 `26.1218.6710.0` 实测原生额度读取、账号匹配与底栏挂载。真实日志回放确认 12 月 27 日 11:10:18 分期，前一期 82,663,354 Tokens 不再计入本期。运行 `node --test tests/*.test.mjs codex-dashboard/plugins/codex-dashboard/test/metrics.test.mjs` 做回归，运行 `node tests/refresh-smoke.mjs` 用独立无头 Chrome 模拟前台、断网、到期和切换。客户端升级后需复核原生服务入口。
+**验证记录**　Windows 客户端 `26.1218.6710.0` 实测原生额度读取、账号匹配与底栏挂载。真实日志回放确认 12 月 27 日 11:10:18 分期，前一期 82,663,354 Tokens 不再计入本期。运行 `node --test tests/*.test.mjs` 做回归，运行 `node tests/refresh-smoke.mjs` 用独立无头 Chrome 模拟前台、断网、到期和切换。客户端升级后需复核原生服务入口。
 
 ## 4. 统一启动与单图标
 
