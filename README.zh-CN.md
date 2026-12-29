@@ -37,7 +37,7 @@ node examples/demo.mjs
 
 先备份原快捷方式。运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install-InlineLauncher.ps1` 可安装或修复桌面和开始菜单入口，并同步已有 Inline 固定项的图标。脚本按当前系统主题从商店安装包复制对应的官方图标，切换深浅主题后可重跑。脚本不会重新固定图标或修改官方通知维护的开始菜单快捷方式。
 
-完全退出后直接点商店原生「ChatGPT」可能没有调试参数。此时启动器会复用现有进程，输出 `default-profile no-debug`，无法给它补加启动参数。商店原生入口冷启动尚未验证。
+完全退出后直接点商店原生「ChatGPT」可能没有调试参数。此时启动器会复用现有进程，输出 `default-profile no-debug`，无法给它补加启动参数。在商店版 26.1218.6710.0 上已验证原生冷启动，结果为 `default-profile no-debug`。
 
 ## 启动和检查
 
@@ -104,6 +104,8 @@ Get-Content .\logs\inline-error.txt -Tail 10
 - 页面组件在 `window.__codexInlineV2`。新版统计进程挂载时释放旧组件，本次核验为 build 13。修改 UI 后需要重启统计进程，普通启动会复用存量进程。无法由当前会话确定账号时不展示该账号的历史与额度。
 
 ## 历史记录（仅适用于当时的本机配置）
+
+2026-12-29，商店版 `26.1218.6710.0`、Node.js `26.13.1`，关闭 Luna。已验证 Inline 冷启动、重复启动复用同一统计进程、仅监听回环地址、切换两条已有对话和打开空白对话。界面测试记录见[更新记录](CHANGELOG.md)。
 
 2026-12-26，官方版本 `26.1218.6710.0`。当时原主进程保持不变，统计进程已从新目录重启，实测 `mounted=true`、`ready=true`、`hasThread=true`。此前五条对话交叉测试中，包含只读对话，切换约 150–230 毫秒，数值与本地记录一致。这是历史测试结果，未覆盖每种窗口布局和新版客户端。
 

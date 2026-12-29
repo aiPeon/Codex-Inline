@@ -42,7 +42,12 @@ await withTarget(targets[0],async run=>{
   console.log('Measured toolbar modes',fit)
   assert.deepEqual(fit.map(v=>v.slice(2)),[[true,true,true,true],[true,true,true,true],[false,true,true,true],[false,false,true,true],[false,false,true,true],[false,false,true,false],[false,false,false,false]])
   assert.ok(fit.every(([w,h],i)=>h===26&&(!i||w<fit[i-1][0])))
-  assert.deepEqual(await test(()=>{context.dispatchEvent(new PointerEvent('pointerenter'));return state()}),[0,false])
+  // Closing by click suppresses hover until the pointer leaves, including between runs.
+  assert.deepEqual(await test(()=>{
+   context.dispatchEvent(new PointerEvent('pointerleave'))
+   context.dispatchEvent(new PointerEvent('pointerenter'))
+   return state()
+  }),[0,false])
   assert.deepEqual(await test(()=>{click(context);return state()}),[0,true])
   await wait(300);console.log(await info())
   assert.ok(await test(()=>{
@@ -87,6 +92,8 @@ await withTarget(targets[0],async run=>{
    await wait(300)
   }
   await test(()=>tabs[3].click())
+  // A cold log index can take longer than the panel animation.
+  for(let i=0;i<100&&!await test(()=>!!get('.cycle-bars button'));i++)await wait(100)
   await wait(500)
   assert.deepEqual(await test(()=>[panel.offsetWidth,!!get('.estimates .row'),get('.cycle-overview').scrollWidth<=get('.cycle-overview').clientWidth+1]),[354,true,true])
   assert.equal(await test(()=>all('.cycles .seg button').length),0)

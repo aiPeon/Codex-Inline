@@ -36,6 +36,8 @@ History   | 1400 tokens | review 1000 + tests 400
 
 ## Run on your desktop
 
+The [v0.1.0 checks](CHANGELOG.md) covered Store build `26.1218.6710.0` with Node.js `26.13.1`, including cold start, repeat launch and switching conversations.
+
 Install the Microsoft Store app (`OpenAI.Codex`) and sign in. Save active work and exit the app fully from the tray. Start from the repository in a regular user session. The environment setting below keeps optional naming off for this launch.
 
 ~~~powershell

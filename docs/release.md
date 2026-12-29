@@ -1,6 +1,6 @@
 # Windows source release checklist
 
-Proposed first tag `v0.1.0`. Renderer builds are numbered separately.
+The first source release is `v0.1.0`. Use this checklist for each release. Renderer builds are numbered separately.
 
 - [ ] Confirm [third-party notices](../THIRD_PARTY.md) and verify the archive contains only project sources and approved assets.
 - [ ] Review `git status --short`, `git diff --check` and the complete candidate tree. Verify only synthetic demo assets are included. Exclude logs, local flags, shortcuts, vendor checkouts, icons, executables, private notes and user settings.
