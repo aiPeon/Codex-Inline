@@ -1,61 +1,97 @@
-import {watchFailures} from './title-failures.mjs'
-import {titleQueue,lunaEnabled} from './luna.mjs'
+import {titlePoller,desktopQuestion} from './title-failures.mjs'
+import {automatic,titleQueue,lunaEnabled} from './luna.mjs'
 import {watch,existsSync,readFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {SessionIndex} from '../codex-dashboard/plugins/codex-dashboard/runtime/metrics.mjs'
 import {dreamTargets} from '../codex-dashboard/plugins/codex-dashboard/runtime/dream.mjs'
 import {aggregate,day,snapshot,titles,aliases} from './usage.mjs'
-import {cycles,forecast} from './cycles.mjs'
+import {cycles,forecast,weeklyPeriods} from './cycles.mjs'
 import {cycleView} from './cycle-ui.mjs'
 import {historyView} from './history-ui.mjs'
 import {install,countdown} from './inline-ui.mjs'
+import {desktopServer,quotaFeed,mergeQuota,recordWeek} from './quota.mjs'
 const port=Number(process.argv[2]),pid=Number(process.argv[3])
 const home=process.env.CODEX_HOME||join(homedir(),'.codex')
 const index=new SessionIndex(home),pages=new Map()
 const css=readFileSync(new URL('./inline.css',import.meta.url),'utf8')
-const cache=new Map()
+const cache=new Map(),weeks=new Map()
 let accounts,dirty=true,delay,version=0
-const changes=new Map()
+const changes=new Map(),enabled=lunaEnabled()
 const local=process.env.LOCALAPPDATA||join(homedir(),'AppData','Local')
-const takeFailure=lunaEnabled()&&watchFailures([
- join(local,'Codex','Logs'),
- join(local,'Packages',process.env.INLINE_PACKAGE_FAMILY||'OpenAI.Codex_2p2nqsd0c76g0','LocalCache','Local','Codex','Logs')
-],pid,refresh)
 const requestTitle=titleQueue((id,old,name,account)=>{
  changes.set(id,{old,name,account})
  dirty=true
  refresh()
-},{takeFailure:s=>takeFailure(s.id,scope(s.id).sessions),readTitle:s=>titles(home,accounts,s.account).get(s.id)})
-function scope(id){
- if(dirty){
-  index.refresh()
-  accounts=index.accounts()
-  version++
-  cache.clear()
-  dirty=false
- }
- const account=accounts.get(id)
+},{readTitle:s=>titles(home,accounts,s.account).get(s.id)})
+if(enabled){
+ const poll=titlePoller([
+  join(local,'Codex','Logs'),
+  join(local,'Packages',process.env.INLINE_PACKAGE_FAMILY||'OpenAI.Codex_2p2nqsd0c76g0','LocalCache','Local','Codex','Logs')
+ ],pid,()=>{
+  refreshIndex()
+  return index.sessions()
+ },s=>{
+  if(!s.question||!s.account)return false
+  const title=scope(s.id)?.native.get(s.id)
+  if(!title)return false
+  if(automatic(s,title)){
+   const question=desktopQuestion(home,s.id)
+   if(!question||!question.startsWith(s.question))return false
+   requestTitle({...s,question},title)
+  }
+  else console.error(new Date().toISOString(),'Luna',s.id.slice(-8),'skip-existing')
+  return true
+ },(status,at)=>console.error(new Date().toISOString(),'Luna',status,new Date(at).toISOString()))
+ let failed=false
+ setInterval(()=>{
+  try{poll();failed=false}
+  catch{
+   if(!failed)console.error(new Date().toISOString(),'Luna poll-failed')
+   failed=true
+  }
+ },2000)
+}
+function refreshIndex(){
+ dirty=true
+ index.refresh()
+ accounts=index.accounts()
+ version++
+ cache.clear()
+ dirty=false
+}
+function scope(id,verified){
+ if(dirty)refreshIndex()
+ const account=verified===undefined?accounts.get(id):verified
  if(!account)return null
  if(!cache.has(account))cache.set(account,{account,sessions:index.sessions(account),results:new Map()})
  const state=cache.get(account)
  if(!state.names){
-  state.native=titles(home,accounts,account)
+  const first=enabled?new Map():null,previous=enabled?new Map():null
+  state.native=titles(home,accounts,account,first,previous)
+  // A worker restart can leave the renderer showing the initial placeholder.
+  for(const [key,old] of first||[]){
+   const name=state.native.get(key)
+   if(name&&old!==name&&automatic(state.sessions.get(key),old))changes.set(key,{old,name,account})
+  }
   state.names=aliases(state.sessions,state.native)
   state.changes=[]
+  const labels=new Set(state.native.values())
   for(const [key,item] of changes){
    if(item.account!==account)continue
    if(state.native.get(key)!==item.name){changes.delete(key);continue}
-   if([...state.native.values()].includes(item.old))continue
-   state.changes.push([key,item.old,item.name])
+   // A cached row can show either the placeholder or the last distinct title.
+   for(const old of new Set([item.old,previous?.get(key)])){
+    if(old&&!labels.has(old))state.changes.push([key,old,item.name])
+   }
   }
  }
  return state
 }
-function history(id,filters){
- const state=scope(id)
+function history(id,account,filters){
+ const state=scope(id,account)
  if(!state)return {error:'account'}
- if(filters?.cycles)return {cycles:state.cycles??=cycles(state.sessions)}
+ if(filters?.cycles)return {cycles:state.cycles??=cycles(state.sessions,Date.now(),weeks.get(account))}
  const key=JSON.stringify([id,day(Date.now()),filters])
  if(!state.results.has(key)){
   if(state.results.size>=8)state.results.delete(state.results.keys().next().value)
@@ -87,23 +123,29 @@ for(const dir of ['sessions','archived_sessions']){
 }
 function attach(target){
  const socket=new WebSocket(target.webSocketDebuggerUrl)
- let seq=0,active,lastId,started=false
+ let seq=0,active,started=false
  const send=(method,params)=>socket.readyState===1&&socket.send(JSON.stringify({method,params,id:++seq}))
  const evaluate=expression=>send('Runtime.evaluate',{expression,returnByValue:true})
  const deliver=(name,value)=>evaluate('window.__codexInlineV2?.'+name+'('+JSON.stringify(value)+')')
  function update(){
-  if(active===undefined)return
+  if(!active)return
+  const {id,revision,account,quota,failed}=active
   try{
-   if(active)lastId=active
-   const state=lastId&&scope(lastId)
-   if(active&&state)requestTitle(state.sessions.get(active),state.native.get(active))
-   deliver('update',{id:active,version,changes:state?.changes||[],...(active&&state?snapshot(state.sessions,active):{})})
-  }catch{dirty=true;deliver('update',{id:active,error:true,version})}
+   const state=scope(id,account)
+   const data=state?snapshot(state.sessions,id,Date.now(),account):{}
+   const windows=mergeQuota(data.quota||[],quota)
+   const week=windows.find(q=>q.minutes===10080)
+   if(state&&week?.reset){
+    const p=state.week??=weeklyPeriods(state.sessions,Date.now(),weeks.get(account)).at(-1)
+    if(p?.end===week.reset)week.start=p.start
+   }
+   deliver('update',{id,revision,version,changes:state?.changes||[],...data,quota:windows,failed})
+  }catch{dirty=true;deliver('update',{id,revision,error:true,version,quota,failed})}
  }
  function mount(){
   send('Runtime.addBinding',{name:'__requestCodexUsage'})
   send('Runtime.addBinding',{name:'__requestInlineHistory'})
-  evaluate('('+install+')('+JSON.stringify(css)+','+historyView+','+countdown+','+day+','+cycleView+','+forecast+')')
+  evaluate('('+install+')('+JSON.stringify(css)+','+[historyView,countdown,day,cycleView,forecast,quotaFeed,desktopServer].join(',')+')')
  }
  pages.set(target.id,{update,socket})
  socket.onopen=()=>{send('Page.enable',{});mount();started=true}
@@ -111,16 +153,33 @@ function attach(target){
   const m=JSON.parse(e.data)
   if(m.method==='Page.loadEventFired'&&started)mount()
   if(m.method==='Runtime.bindingCalled'&&m.params.name==='__requestCodexUsage'){
-   const id=m.params.payload
-   if(id===''||/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)){active=id;update()}
+   let request
+   try{request=JSON.parse(m.params.payload)}catch{return}
+   const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
+   const {id,revision,account,quota,refresh}=request||{}
+   if(id!==''&&!uuid.test(id)||!Number.isSafeInteger(revision)||account!==null&&!uuid.test(account)||
+    !Array.isArray(quota)||quota.length>2||!account&&quota.length||
+    quota.some(q=>q?.id!=='codex'||![300,10080].includes(q.minutes)||!Number.isFinite(q.at)||
+     !Number.isFinite(q.remaining)||q.reset!==null&&!Number.isFinite(q.reset)))return
+   active=request
+   if(refresh)dirty=true
+   if(account){
+    if(!weeks.has(account))weeks.set(account,[])
+    if(recordWeek(weeks.get(account),quota)){
+     const state=cache.get(account)
+     if(state)state.cycles=state.week=null
+     version++
+    }
+   }
+   update()
   }
   if(m.method==='Runtime.bindingCalled'&&m.params.name==='__requestInlineHistory'){
    let request
    try{request=JSON.parse(m.params.payload)}catch{return}
-   if(!request||request.id!==active||!Number.isSafeInteger(request.seq))return
+   if(!request||request.id!==active?.id||!active||!Number.isSafeInteger(request.seq))return
    const {id,seq,filters}=request
    const method=filters?.cycles?'cycles':'history'
-   try{deliver(method,{id,seq,...history(id,filters)})}
+   try{deliver(method,{id,seq,...history(id,active.account,filters)})}
    catch{dirty=true;deliver(method,{id,seq,error:'read'})}
   }
   if(m.result?.exceptionDetails)console.error(m.result.exceptionDetails.exception?.description?.slice(0,180))

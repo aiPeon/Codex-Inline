@@ -51,7 +51,7 @@ export function historyView(page,{el,button,day,active,current,quota,open,fmt}){
  function win(){
   const q=windows[windowIndex]
   if(!q?.reset||q.reset<=Date.now())return null
-  return {startMs:q.reset-q.minutes*60000,endMs:q.reset}
+  return {startMs:q.start??q.reset-q.minutes*60000,endMs:q.reset}
  }
  function refresh(){
   today=day(Date.now())
@@ -269,11 +269,20 @@ export function historyView(page,{el,button,day,active,current,quota,open,fmt}){
    }
   }
  }
+ function searchRows(root){
+  root.replaceChildren()
+  const matches=data.threads.filter(t=>t.name.toLowerCase().includes(search.trim().toLowerCase()))
+  rows(root,matches,data.subtotal,'会话','threads',t=>enter({thread:t.id}))
+ }
  function render(same=false){
   editing=false
   const l=left.scrollTop,r=right.scrollTop,expanded=right.querySelector('details')?.open
-  const old=page.getRootNode().activeElement,typing=old?.classList.contains('find')
-  const caret=typing?old.selectionStart:0
+  const old=page.getRootNode().activeElement
+  // Keep the native editor attached during IME composition and background refresh.
+  if(same&&old?.classList.contains('find')&&!thread){
+   searchRows(right.querySelector('.matches'))
+   return
+  }
   tip.hidden=true;left.replaceChildren();right.replaceChildren()
   if(source){
    heading(left,source.label+' · 用量排行')
@@ -299,10 +308,9 @@ export function historyView(page,{el,button,day,active,current,quota,open,fmt}){
    const head=heading(right,focus?(focus.from===focus.to?'当天会话':'时段会话'):'区间会话')
    const input=el('input',head,null,'find')
    input.placeholder='搜索会话';input.value=search
-   input.oninput=()=>{search=input.value;render(true)}
-   const matches=data.threads.filter(t=>t.name.toLowerCase().includes(search.trim().toLowerCase()))
-   rows(right,matches,data.subtotal,'会话','threads',t=>enter({thread:t.id}))
-   if(typing){input.focus({preventScroll:true});input.setSelectionRange(caret,caret)}
+   const results=el('div',right,null,'matches')
+   input.oninput=()=>{search=input.value;searchRows(results)}
+   searchRows(results)
   }
   if(expanded&&same&&right.querySelector('details'))right.querySelector('details').open=true
   left.scrollTop=l;right.scrollTop=same?r:scroll
@@ -327,7 +335,7 @@ export function historyView(page,{el,button,day,active,current,quota,open,fmt}){
    el('span',b,share(t,data.total),'muted');el('span',b,fmt(t.total));el('span',b,rate(t))
   }
   if(!data.threads.length)el('div',quota,'窗口内暂无本机记录','empty')
-  el('small',quota,'按重置时间推算窗口 · 占比为本机 Token 份额')
+  el('small',quota,'本机合计 '+exact(data.total.total)+' tokens · 占比为本机份额')
  }
  return {reset,refresh,receive,windows:q=>{windows=q},
   midnight(){if(today!==day(Date.now())||active()===1&&!win())refresh()},

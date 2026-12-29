@@ -6,16 +6,25 @@ const hour=3600000,week=168*hour,short=5*hour
 function point(at,a,b,start=0){
  return {at,300:{used:a,reset:start+short},10080:{used:b,reset:start+week}}
 }
-test('early reset requires both previous used >= 5% and both now full',()=>{
- for(const [a,b,c,d] of [[4,90,0,0],[90,4,0,0],[50,50,0,1],[50,50,1,0],[51,20,50,19],[1,1,0,0]]){
-  const r=boundaries([point(1,a,b),point(100,c,d,100)],200)
-  assert.equal(r.length,1)
- }
- const r=boundaries([point(1,5,50),point(100,0,0,100),point(101,0,0,100)],200)
+test('Dec 27 weekly reset starts before first sample, independent of the 5h quota',()=>{
+ const at=t=>Date.parse('2026-12-27T'+t+'+08:00')
+ const start=at('11:10:18'),old=start-85980000
+ const r=boundaries([point(at('00:26:50'),95,44,old),point(at('11:33:13'),2,0,start),
+  ...[1,0,1].map((b,i)=>point(at('11:38:24')+i*11000,4,b,start))],at('11:40:00'))
  assert.equal(r.length,2)
  assert.equal(r[0].early,true)
- assert.equal(r[0].end,100)
- assert.equal(r[1].start,100)
+ assert.equal(r[0].end,start)
+ assert.equal(r[1].start,start)
+ assert.equal(r[1].used,1)
+})
+test('weekly time must advance over 60s and place the boundary between valid samples',()=>{
+ const first=point(hour,0,1)
+ for(const start of [hour-1,hour,3*hour,60000]){
+  assert.equal(boundaries([first,point(hour*2,0,0,start)],3*hour).length,1)
+ }
+ const r=boundaries([first,{at:hour*2,10080:{used:0,reset:null}},
+  {at:hour*3,10080:{used:4,reset:week+hour*1.5}}],hour*3)
+ assert.deepEqual(r.map(p=>[p.start,p.used]),[[0,1],[hour*1.5,4]])
 })
 test('scheduled resets independent, only report sampled periods and preserve peaks',()=>{
  const r=boundaries([point(1,79,20),point(2,78,19),{...point(short+10,0,20),300:{used:0,reset:short*2}},
@@ -25,7 +34,7 @@ test('scheduled resets independent, only report sampled periods and preserve pea
 })
 test('50% early reset, current partial accumulation, per-model totals and exact boundary dedup',()=>{
  const records=new Map([['r:a',{at:99,model:'A',usage:{total:80}}],['r:b',{at:100,model:'B',usage:{total:30}}],['r:c',{at:105,model:'A',usage:{total:20}}]])
- const s={windows:new Map([point(1,20,50),point(100,0,0,100),point(108,7,6,100)].map(p=>[p.at,p])),records,legacy:new Map()}
+ const s={windows:new Map([point(1,20,50,-hour),point(100,0,0,100),point(108,7,6,100)].map(p=>[p.at,p])),records,legacy:new Map()}
  const r=cycles(new Map([['main',s],['copy',s]]),110)
  assert.deepEqual(r.map(p=>[p.used,p.total]),[[6,50],[50,80]])
  assert.deepEqual(r[0].models.map(m=>[m.id,m.total]),[['B',30],['A',20]])

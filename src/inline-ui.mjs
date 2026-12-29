@@ -8,7 +8,7 @@ export function countdown(ms){
 }
 
 // Serialized by the worker. Keep all browser dependencies explicit.
-export function install(css,historyView,countdown,day,cycleView,forecast){
+export function install(css,historyView,countdown,day,cycleView,forecast,quotaFeed,desktopServer){
  const key='__codexInlineV2'
  window[key]?.dispose()
  const host=document.createElement('span'),shadow=host.attachShadow({mode:'open'})
@@ -36,6 +36,21 @@ export function install(css,historyView,countdown,day,cycleView,forecast){
  panel.setAttribute('role','dialog')
  panel.ariaLabel='用量详情'
  let current,footer,model,last={},ready=false,frame=0,revision=0
+ let blank=false,account=null,foreground,due=0,expiry=''
+ const recent=new Map()
+ const feed=quotaFeed(signal,desktopServer,state=>{
+  if(state.account!==account){
+   account=state.account
+   revision++;recent.clear();last={};changes=[];ready=false;expiry=''
+   syncTitles();history.reset();cycles.reset()
+   if(footer){paint();place()}
+  }
+  request(false)
+ })
+ function request(refresh){
+  if(current===undefined)return
+  window.__requestCodexUsage(JSON.stringify({id:current,revision,refresh,...feed.state()}))
+ }
  let anchor=-1,page=-1,pinned=false,blocked=-1,leave,exit,tick,originFocus
  const triggers=[0,1].map(i=>{
   const b=button(bar,'',e=>{
@@ -187,7 +202,7 @@ export function install(css,historyView,countdown,day,cycleView,forecast){
  function paint(){
   const {context:c,usage:u,quota:q=[]}=last,now=Date.now()
   const windows=[300,10080].map(m=>q.find(x=>x.minutes===m))
-  const values=[c?.percent,u?.input?100*u.cached/u.input:null]
+  const values=[c?.percent??(blank?0:null),u?.input?100*u.cached/u.input:null]
   let next=60000-now%60000
   function fill(n,v,color){
    n.style.width=Math.min(100,v||0)+'%'
@@ -195,7 +210,7 @@ export function install(css,historyView,countdown,day,cycleView,forecast){
   }
   set(used,pct(values[0]))
   fill(meter,values[0],values[0]>=85?'#d89335':'#528ae7')
-  set(limit,c?num(c.used)+' / '+num(c.limit)+' tokens':'等待当前对话的用量记录')
+  set(limit,c?num(c.used)+' / '+num(c.limit)+' tokens':blank?'0 tokens':'等待当前对话的用量记录')
   const {stats={},turn={}}=last
   const dur=n=>n==null?'—':(n/1000).toFixed(2)+'s'
   const speed=n=>n?n.toFixed(1)+' t/s':'—'
@@ -207,13 +222,13 @@ export function install(css,historyView,countdown,day,cycleView,forecast){
   facts.forEach((field,i)=>set(field,[dur(stats.ttft),speed(stats.speed),speed(stats.avg),dur(stats.wall),stats.compress??'—',turn.requests||'—'][i].toString()))
   set(turnUsage,turn.requests?fmt(turn.reasoning)+' / '+fmt(turn.output-turn.reasoning):'—')
   set(hit,pct(values[1])+(u?.input?'   ·   '+fmt(u.cached)+' / '+fmt(u.input):''))
-  const sessionTotal=u?.at?u.total:null
+  const sessionTotal=u?.at?u.total:blank?0:null
   set(totalValue,fmt(sessionTotal))
   totalPair.title='本会话累计 '+num(sessionTotal)+' tokens'
-  set(output,u?.at?u.requests+' 次  ·  '+fmt(sessionTotal):'—')
+  set(output,u?.at?u.requests+' 次  ·  '+fmt(sessionTotal):blank?'0 次  ·  0':'—')
   output.title=totalPair.title
   history.windows(windows)
-  set(sampled,last.error?'读取失败':'构成为估算值 · 占窗口上限比例 · '+date(Math.max(u?.at||0,c?.at||0)))
+  set(sampled,last.error?'读取失败':blank?'新会话':'构成为估算值 · 占窗口上限比例 · '+date(Math.max(u?.at||0,c?.at||0)))
   windows.forEach((x,i)=>{
    const s=slots[i],ms=x?.reset==null?null:x.reset-now,expired=ms!==null&&ms<=0
    const v=expired?null:x?.remaining
@@ -221,22 +236,40 @@ export function install(css,historyView,countdown,day,cycleView,forecast){
    if(ms>0)next=Math.min(next,ms,ms%60000+1)
    set(s.value,pct(v));fill(s.bar,v,v<15?'#dc933e':'#23ab90')
    set(s.time,countdown(ms));set(fields[i+2].time,countdown(ms))
-   set(s.reset,expired?'等待新样本':x?date(x.reset):'暂无记录')
+   set(s.reset,expired?'等待更新':x?date(x.reset):'暂无记录')
   })
-  set(stamp,last.error?'读取失败':'最近采样  '+date(Math.max(0,...q.map(x=>x.at)))+'  ·  本地记录可能滞后')
+  set(stamp,(last.failed?'额度查询失败 · ':last.error?'日志读取失败 · ':'')+'最近采样  '+date(Math.max(0,...q.map(x=>x.at))))
   fields[0].value.parentNode.style.setProperty('--used',Math.min(100,values[0]||0)+'%')
   fields.forEach(({value},i)=>{value.dataset.full=pct(values[i]);value.dataset.short=pct(values[i]==null?null:Math.round(values[i]))})
   triggers[0].ariaLabel='上下文已用 '+pct(values[0])+'，本会话缓存命中率 '+pct(values[1])+'，'+totalPair.title
   triggers[1].ariaLabel=slots.map((s,i)=>(i?'每周':'5 小时')+'剩余 '+s.value.textContent+'，重置倒计时 '+s.time.textContent).join('，')
   clearTimeout(tick)
+  due=now+next
   if(current!==undefined)tick=setTimeout(wake,next)
+  const expired=windows.filter(x=>x?.reset!=null&&x.reset<=now).map(x=>x.reset).join()
+  if(expired!==expiry){
+   expiry=expired
+   if(expired&&!document.hidden)resume()
+  }
  }
  function wake(){
   if(!footer)return
+  if(Date.now()-due>2000)resume()
   paint();place();history.midnight();cycles.wake()
  }
- for(const event of ['focus','pageshow'])addEventListener(event,wake,{signal})
- document.addEventListener('visibilitychange',wake,{signal})
+ function resume(){
+  if(document.hidden||foreground)return
+  foreground=setTimeout(()=>{
+   if(!document.hidden){
+    const before=revision
+    sync()
+    if(footer&&before===revision){wake();request(true);feed.refresh()}
+   }
+   foreground=null
+  },60)
+ }
+ for(const event of ['focus','pageshow','online'])addEventListener(event,resume,{signal})
+ for(const event of ['visibilitychange','resume'])document.addEventListener(event,resume,{signal})
  function uuid(s){return s?.match(/^(?:local:)?([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i)?.[1]||''}
  function visible(n){return n.getClientRects().length&&n.getBoundingClientRect().width>0}
  function resolve(f){
@@ -305,7 +338,7 @@ export function install(css,historyView,countdown,day,cycleView,forecast){
   const f=warning?warning.parentElement:editor?.closest('[data-composer-rows],[class*="ComposerLayoutFooter-"]')
   const m=warning||f&&[...f.querySelectorAll('button')].find(n=>visible(n)&&(/^(gpt|o[134]|codex|auto|自动)/i.test(n.innerText.trim())||n.closest('[class*="composer-control"]')&&n.innerText.trim()))
   if(!m){close(false,true);clearTimeout(tick);host.remove();footer=model=null;ready=false;resize.disconnect()
-   if(current!==''){current='';last={};window.__requestCodexUsage('')}
+   if(current!==undefined){current=undefined;blank=false;revision++;last={}}
    return}
   let changed=footer!==f||model!==m||host.parentNode!==f
   if(changed){
@@ -316,11 +349,15 @@ export function install(css,historyView,countdown,day,cycleView,forecast){
     f.append(host)
    }
   }
-  const id=warning?uuid([...document.querySelectorAll('[data-app-action-sidebar-thread-active=true]')].find(n=>n.dataset.appActionSidebarThreadId)?.dataset.appActionSidebarThreadId)||resolve(f):resolve(f)
-  if(current!==id||changed){
-   current=id;revision++;ready=false
-   close(false,true);blocked=-1;history.reset();cycles.reset();last={};paint()
-   window.__requestCodexUsage(id)
+  const home=!warning&&f.closest('[data-composer-placement]')?.dataset.composerPlacement==='home'
+  const id=home?'':warning?uuid([...document.querySelectorAll('[data-app-action-sidebar-thread-active=true]')].find(n=>n.dataset.appActionSidebarThreadId)?.dataset.appActionSidebarThreadId)||resolve(f):resolve(f)
+  if(current!==id||blank!==home){
+   blank=home;current=id;revision++;ready=false
+   close(false,true);blocked=-1;history.reset();cycles.reset()
+   last={...recent.get(id),quota:last.quota||feed.state().quota,failed:feed.state().failed}
+   paint();request(true);feed.refresh()
+  }else if(changed){
+   paint();request(false)
   }
   place()
  }
@@ -328,20 +365,28 @@ export function install(css,historyView,countdown,day,cycleView,forecast){
  const obs=new MutationObserver(records=>{
   if(records.some(r=>r.type==='attributes'||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&n!==host&&(n.contains(footer)||n.contains(model)||n.matches('[data-app-action-sidebar-thread-row],[data-codex-composer],button')||n.querySelector('[data-codex-composer],[data-app-action-sidebar-thread-active=true],button')))))schedule()
  })
- obs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['data-app-action-sidebar-thread-active','data-app-action-sidebar-thread-id','data-above-composer-conversation-id','aria-current','data-composer-rows']})
+ obs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['data-app-action-sidebar-thread-active','data-app-action-sidebar-thread-id','data-above-composer-conversation-id','data-conversation-id','data-composer-placement','aria-current','data-composer-rows']})
  addEventListener('resize',schedule)
  const api=window[key]={
   history:history.receive,cycles:cycles.receive,
   update(data){
-   if(current!==data.id)return
-   const changed=last.version!==data.version||last.error!==data.error
+   if(current!==data.id||revision!==data.revision)return
+   const changed=last.version!==data.version||last.error!==data.error||last.quota?.some(q=>!data.quota?.some(x=>q.minutes===x.minutes&&q.reset===x.reset))||last.quota?.length!==data.quota?.length
    if(data.changes){changes=data.changes;syncTitles()}
-   last=data;ready=!data.error
+   if(data.error||!data.usage?.at&&!data.context){
+    const cached=recent.get(current)
+    if(cached)data={...data,...cached}
+   }else if(current){
+    const {context,usage,stats,turn}=data
+    if(recent.size>=24)recent.delete(recent.keys().next().value)
+    recent.set(current,{context,usage,stats,turn})
+   }
+   last=data;ready=!!account&&!data.error
    if(footer){paint();place()}
    if(changed){if(page===3)cycles.refresh();else if(page>=1)history.refresh()}
   },
-  status(){return {build:12,page,pinned,current,ready,revision,mounted:!!host.offsetWidth,values:[...bar.querySelectorAll("[data-full],.session-total span:last-child")].map(n=>n.textContent),x:host.getBoundingClientRect().x,y:host.getBoundingClientRect().y,model:model?.getBoundingClientRect().x}},
-  dispose(){document.querySelectorAll('[data-inline-pending]').forEach(clearPending);style.remove();controller.abort();close(false,true);clearTimeout(tick);obs.disconnect();resize.disconnect();frame=0;removeEventListener('resize',schedule);host.remove();delete window[key]}
+  status(){return {build:13,page,pinned,current,ready,revision,blank,failed:last.failed,mounted:!!host.offsetWidth,values:[...bar.querySelectorAll("[data-full],.session-total span:last-child")].map(n=>n.textContent),x:host.getBoundingClientRect().x,y:host.getBoundingClientRect().y,model:model?.getBoundingClientRect().x}},
+  dispose(){document.querySelectorAll('[data-inline-pending]').forEach(clearPending);style.remove();controller.abort();close(false,true);clearTimeout(tick);clearTimeout(foreground);obs.disconnect();resize.disconnect();frame=0;removeEventListener('resize',schedule);host.remove();delete window[key]}
  }
  sync();return api.status()
 }

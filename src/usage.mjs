@@ -23,7 +23,7 @@ function group(map,key,item){
 }
 const rank=map=>[...map.values()].sort((a,b)=>b.total-a.total||b.at-a.at)
 
-export function titles(home,accounts,account){
+export function titles(home,accounts,account,first,previous){
  const names=new Map()
  let file
  try{file=readFileSync(join(home,'session_index.jsonl'),'utf8')}
@@ -31,7 +31,12 @@ export function titles(home,accounts,account){
  for(const line of file.split('\n')){
   try{
    const {id,thread_name}=JSON.parse(line)
-   if(accounts.get(id)===account&&typeof thread_name==='string')names.set(id,thread_name.trim().slice(0,200))
+   if(accounts.get(id)===account&&typeof thread_name==='string'){
+    const name=thread_name.trim().slice(0,200)
+    if(first&&!first.has(id))first.set(id,name)
+    if(previous&&names.has(id)&&names.get(id)!==name)previous.set(id,names.get(id))
+    names.set(id,name)
+   }
   }catch{}
  }
  return names
@@ -57,10 +62,10 @@ function profile(s){
  return {compress:s.compactions.size,ttft:s.completed?.ttft,wall:s.completed?.wall,
   speed:last?last.tokens*1000/last.ms:null,avg:last?sum('tokens')*1000/sum('ms'):null}
 }
-export function snapshot(sessions,id,now=Date.now()){
+export function snapshot(sessions,id,now=Date.now(),account=sessions.get(id)?.account){
  const s=sessions.get(id),usage=bucket(id)
  if(s)for(const item of samples(s))add(usage,item)
- const quota=quotaFor(sessions,s?.account,now).filter(x=>x.id==='codex'&&[300,10080].includes(x.minutes))
+ const quota=quotaFor(sessions,account,now).filter(x=>x.id==='codex'&&[300,10080].includes(x.minutes))
  const turn=bucket(id),stats=profile(s)
  if(s){
   const since=Math.max(0,...s.compactions.values())

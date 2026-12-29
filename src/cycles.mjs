@@ -1,36 +1,31 @@
 import {samples} from '../codex-dashboard/plugins/codex-dashboard/runtime/metrics.mjs'
 
 const week=10080
-// Only weekly periods are built. The short window corroborates early resets.
+// A percentage may bounce around a rounding boundary within the same week.
 export function boundaries(snapshots,now){
  const periods=[]
- let previousShort
  for(const x of snapshots.filter(x=>x.at<=now).sort((a,b)=>a.at-b.at)){
-  const p=periods.at(-1),w=x[week],short=x[300]
-  const joint=short?.used===0&&w?.used===0&&previousShort>=5&&p?.last>=5
-  if(short)previousShort=short.used
-  if(!w)continue
+  const p=periods.at(-1),w=x[week]
+  if(!Number.isFinite(w?.reset)||w.reset<=x.at||!Number.isFinite(w.used))continue
+  const inferred=w.reset-week*60000
   const scheduled=p&&x.at>=p.end
-  if(!p||scheduled||joint){
-   let start=Math.min(w.reset-week*60000,x.at)
+  const advanced=p&&w.reset-p.end>60000&&inferred>p.at&&inferred<=x.at
+  if(!p||scheduled||advanced){
+   let start=Math.min(inferred,x.at)
    if(scheduled)start=Math.max(p.end,start)
    else if(p){
-    const shortStart=short.reset-300*60000
-    if(Math.abs(start-shortStart)>60000||start<=p.at||shortStart<=p.at||shortStart>x.at)start=x.at
-    else start=Math.min(start,shortStart)
     p.end=start
     p.early=true
    }
-   periods.push({start,end:w.reset,at:x.at,used:w.used,last:w.used,early:false,
+   periods.push({start,end:w.reset,at:x.at,used:w.used,early:false,
     partial:w.used>0,initial:w.used>0?x.at:null,steps:[],models:new Map(),total:0})
-  }else{
+  }else if(Math.abs(w.reset-p.end)<=60000){
    if(w.used>p.used){
     p.steps.push({end:x.at,points:w.used-p.used})
     p.used=w.used
    }
-   p.last=w.used
    p.at=x.at
-   if(Math.abs(w.reset-p.end)<=60000)p.end=w.reset
+   p.end=w.reset
   }
  }
  return periods
@@ -60,10 +55,15 @@ function attribute(p,records,start,end){
  return Math.max(0,p.used-attributed)
 }
 
-export function cycles(sessions,now=Date.now()){
- const points=[],records=[],seen=new Set()
+export function weeklyPeriods(sessions,now,live=[]){
+ const points=[...live]
+ for(const s of sessions.values())for(const p of s.windows.values())points.push(p)
+ return boundaries(points,now)
+}
+
+export function cycles(sessions,now=Date.now(),live=[]){
+ const records=[],seen=new Set()
  for(const s of sessions.values()){
-  for(const p of s.windows.values())points.push(p)
   const duplicate=new Set()
   for(const [key,item] of s.records){
    if(!key.startsWith('r:'))continue
@@ -73,7 +73,7 @@ export function cycles(sessions,now=Date.now()){
   for(const item of samples(s))if(!duplicate.has(item)&&item.at<=now)records.push(item)
  }
  records.sort((a,b)=>a.at-b.at)
- const periods=boundaries(points,now)
+ const periods=weeklyPeriods(sessions,now,live)
  let cursor=0
  const result=[]
  for(const p of periods){
@@ -89,7 +89,7 @@ export function cycles(sessions,now=Date.now()){
    p.models.set(id,entry)
   }
   const unknown=attribute(p,records,start,cursor)
-  const {last,steps,initial,models,...summary}=p
+  const {steps,initial,models,...summary}=p
   result.push({...summary,unknown,models:[...models.values()].sort((a,b)=>b.total-a.total)})
  }
  return result.reverse()

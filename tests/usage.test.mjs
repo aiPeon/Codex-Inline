@@ -66,6 +66,8 @@ test('quota preserves zero, missing reset, pool isolation and countdown boundari
  log('s',[limit('codex',300),limit('other',10080)])
  const q=snapshot(load(),'s').quota
  assert.equal(q.length,1);assert.equal(q[0].remaining,0);assert.equal(q[0].reset,null)
+ assert.deepEqual(snapshot(load(),'',Date.now(),'me').quota,q)
+ assert.deepEqual(snapshot(load(),'',Date.now(),null).quota,[])
  assert.deepEqual([4680,125,8,.5,0].map(m=>countdown(m*60000)),['3d06h','2h05m','8m','<1m','—'])
 })
 import {brief} from '../src/labels.mjs'
