@@ -1,8 +1,46 @@
-# Codex Inline
+# Codex Inline · [v0.2.0](CHANGELOG.md)
 
 [简体中文](README.zh-CN.md) · [Test and contribute](CONTRIBUTING.md) · [Dependencies](THIRD_PARTY.md)
 
-See how much context is left and where tokens went while working in **Codex on Windows**. Inline adds a usage strip beside the model picker. Switch threads to inspect a different task without sending another prompt. The composer interface is currently in Chinese.
+Two independent options for **Codex on Windows** — a celestial model picker and a usage strip beside the composer. The interface is in Chinese.
+
+Double-click [Inline-Features.cmd](Inline-Features.cmd), enter a number and press Enter. Inline saves the choice locally and applies it while running.
+
+| 1 · Default | 2 | 3 | 4 |
+| --- | --- | --- | --- |
+| Both | Orbit only | Usage only | Both off |
+
+Turning off Orbit restores the native picker. With both off, the worker stays running. Luna title recovery has its own setting. The `CODEX_INLINE_ORBIT=0` environment variable overrides the picker choice.
+
+## Orbit model picker
+
+Click the model button beside the composer to open the picker. This example shows Terra at High effort, with Luna on the left and Sol on the right.
+
+<p align="center"><img src="docs/demo/orbit-picker.png" width="400" alt="Terra picker with Earth between the Moon and Sun, four effort icons and the Persistent button"></p>
+
+| Action | How to use the picker |
+| --- | --- |
+| Adjust reasoning effort | Drag the central body or the space above or below it. Move left to decrease effort or right to increase it. Release to apply. You can also click or drag across the bottom icons. |
+| Switch models | Scroll over the sky, click a neighboring body or drag it toward the center. A drag that starts in the center only adjusts effort, even if you reach the edge. |
+| See other versions | Click the model name at the top to open the native menu. |
+| Toggle Persistent | **Only Astra currently supports clicking ∞ to turn Persistent on or off.** On Sol, Terra and Luna, hover over the gray ∞ to preview the animation. |
+| Close the picker | Click the central body or press Esc. |
+
+### Reasoning effort previews
+
+These examples use four effort levels. The picker follows the levels available in Codex.
+
+![Astra grows from a star field into a spiral galaxy and becomes a black hole in Persistent mode](docs/demo/orbit-astra.png)
+
+![Sol brightens from red to gold with a preview of a blue corona](docs/demo/orbit-sol.png)
+
+![Terra changes from city lights at night to full daylight with a preview of Earth in flight](docs/demo/orbit-terra.png)
+
+![Luna waxes from a dark moon to a full moon with a preview of a silver halo](docs/demo/orbit-luna.png)
+
+## Usage strip
+
+Track context usage, cache hits, thread tokens and remaining five-hour and weekly quota. Switch threads to update the numbers without sending a prompt.
 
 ![The real quota panel in a simulated composer, showing five-hour and weekly balances and a thread ranking](docs/demo/quota.png)
 

@@ -16,6 +16,7 @@
 node_modules/
 .cache/
 /.inline-luna
+/.inline-features
 __pycache__/
 *.tmp
 Thumbs.db

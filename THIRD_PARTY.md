@@ -35,3 +35,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Orbit artwork / 天体素材
+
+- Lunar and Earth sphere renders use [Three.js example textures](https://github.com/mrdoob/three.js/tree/dev/examples/textures/planets) (`moon_1024.jpg`, `earth_atmos_2048.jpg`, `earth_lights_2048.png`).
+- [Solar imagery](https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0304.jpg) courtesy of NASA/SDO and the AIA science team. [Andromeda, PIA04921](https://images-assets.nasa.gov/image/PIA04921/PIA04921~medium.jpg) courtesy of NASA/JPL-Caltech.
+- Original JPEG and PNG textures are bundled for offline WebGL rendering alongside rendered WebP previews. Third-party artwork retains its own terms. Interaction inspired by [Mimo’s demo shared by Liszt](https://x.com/Liszt639/status/2138274910736728149).

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.0 — 2027-01-02
+
+- Add Orbit, an optional model picker with drag-to-adjust reasoning effort and wheel switching. Only Astra currently supports Persistent mode. Other families offer an animation preview.
+- Run `Inline-Features.cmd` to enable Orbit, the usage strip, both or neither without restarting Inline.
+
+### Verification
+
+Checked the four feature combinations and four-level effort previews on Windows with Store build `26.1218.14179.0` and Node.js `26.13.1`. Re-enabling usage can briefly show placeholders while data loads. The picker relies on native menu structure and may need updates after desktop changes. Full cold-start and regression checks were not repeated for this version.
+
 ## v0.1.0 — 2026-12-29
 
 First source release for Windows. No stable compatibility guarantee.

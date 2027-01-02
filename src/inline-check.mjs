@@ -16,10 +16,13 @@ function last(file){
 if(action==='check'){
  let verified=false
  for(const target of await desktopPages({port:Number(arg)})){
-  const state=await withTarget(target,r=>r('window.__codexInlineV2?.status()'))
-  if(!state)continue
-  console.log(JSON.stringify({build:state.build,mounted:state.mounted,ready:state.ready,metrics:state.values,hasThread:!!state.current}))
-  verified ||= state.mounted&&state.ready
+  const {settings,state,orbit}=await withTarget(target,r=>r(`({
+   settings:window.__inlineFeatures,state:window.__codexInlineV2?.status(),orbit:!!window.__inlineOrbit
+  })`))
+  if(!settings&&!state)continue
+  const ready=settings?settings.orbit===orbit&&(settings.usage?state?.mounted&&state.ready:!state):state.mounted&&state.ready
+  console.log(JSON.stringify({build:state?.build,mounted:!!state?.mounted,ready:!!ready,orbit,metrics:state?.values,hasThread:!!state?.current}))
+  verified ||= !!ready
  }
  process.exitCode=verified?0:1
 }else if(action==='wait'||action==='probe'){

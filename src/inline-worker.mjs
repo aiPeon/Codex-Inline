@@ -1,3 +1,4 @@
+import {features,watchFeatures} from './features.mjs'
 import {titlePoller,desktopQuestion} from './title-failures.mjs'
 import {automatic,titleQueue,lunaEnabled} from './luna.mjs'
 import {watch,existsSync,readFileSync} from 'node:fs'
@@ -14,7 +15,15 @@ import {desktopServer,quotaFeed,mergeQuota,recordWeek} from './quota.mjs'
 const port=Number(process.argv[2]),pid=Number(process.argv[3])
 const home=process.env.CODEX_HOME||join(homedir(),'.codex')
 const index=new SessionIndex(home),pages=new Map()
-const css=readFileSync(new URL('./inline.css',import.meta.url),'utf8')
+let settings=features(),orbit,usage
+function usageScript(){
+ const css=readFileSync(new URL('./inline.css',import.meta.url),'utf8')
+ return '('+install+')('+JSON.stringify(css)+','+[historyView,countdown,day,cycleView,forecast,quotaFeed,desktopServer].join(',')+')'
+}
+async function orbitScript(){
+ try{return (await import('./orbit.mjs')).orbitScript()}
+ catch(error){console.warn('Orbit unavailable:',error.message)}
+}
 const cache=new Map(),weeks=new Map()
 let accounts,dirty=true,delay,version=0
 const changes=new Map(),enabled=lunaEnabled()
@@ -108,18 +117,37 @@ function history(id,account,filters){
  return state.results.get(key)
 }
 function refresh(){for(const p of pages.values())p.update()}
-const titleIndex=join(home,'session_index.jsonl')
-if(existsSync(titleIndex))watch(titleIndex,()=>{
- dirty=true
- if(!delay)delay=setTimeout(()=>{delay=null;refresh()},350)
-}).on('error',()=>{dirty=true})
-for(const dir of ['sessions','archived_sessions']){
- const root=join(home,dir)
- if(existsSync(root))watch(root,{recursive:true},(_,name)=>{
+function watchUsage(){
+ const controller=new AbortController()
+ const {signal}=controller
+ function changed(_,name){
   if(name&&!name.endsWith('.jsonl'))return
   dirty=true
   if(!delay)delay=setTimeout(()=>{delay=null;refresh()},350)
- }).on('error',()=>{dirty=true})
+ }
+ const titleIndex=join(home,'session_index.jsonl')
+ if(existsSync(titleIndex))watch(titleIndex,{signal},changed).on('error',()=>{dirty=true})
+ for(const dir of ['sessions','archived_sessions']){
+  const root=join(home,dir)
+  if(existsSync(root))watch(root,{recursive:true,signal},changed).on('error',()=>{dirty=true})
+ }
+ const timer=setInterval(()=>{dirty=true;refresh()},30000)
+ return ()=>{
+  controller.abort()
+  clearInterval(timer)
+  clearTimeout(delay)
+  delay=null
+  dirty=true
+ }
+}
+let stopWatching
+function configure(next){
+ const previous=settings
+ settings=next
+ if(next.usage&&!stopWatching)stopWatching=watchUsage()
+ if(!next.usage&&stopWatching){stopWatching();stopWatching=null}
+ if(!next.orbit)orbit=null
+ for(const page of pages.values())page.mount(previous)
 }
 function attach(target){
  const socket=new WebSocket(target.webSocketDebuggerUrl)
@@ -142,17 +170,33 @@ function attach(target){
    deliver('update',{id,revision,version,changes:state?.changes||[],...data,quota:windows,failed})
   }catch{dirty=true;deliver('update',{id,revision,error:true,version,quota,failed})}
  }
- function mount(){
-  send('Runtime.addBinding',{name:'__requestCodexUsage'})
-  send('Runtime.addBinding',{name:'__requestInlineHistory'})
-  evaluate('('+install+')('+JSON.stringify(css)+','+[historyView,countdown,day,cycleView,forecast,quotaFeed,desktopServer].join(',')+')')
+ function mount(previous){
+  if(socket.readyState!==1)return
+  evaluate('window.__inlineFeatures='+JSON.stringify(settings))
+  if(previous?.usage!==settings.usage){
+   active=null
+   if(settings.usage){
+    send('Runtime.addBinding',{name:'__requestCodexUsage'})
+    send('Runtime.addBinding',{name:'__requestInlineHistory'})
+    evaluate(usage??=usageScript())
+   }else{
+    evaluate('window.__codexInlineV2?.dispose()')
+    for(const name of ['__requestCodexUsage','__requestInlineHistory'])send('Runtime.removeBinding',{name})
+   }
+  }
+  if(previous?.orbit!==settings.orbit){
+   if(!settings.orbit)evaluate('window.__inlineOrbit?.dispose()')
+   else (orbit??=orbitScript()).then(script=>{
+    if(script&&settings.orbit)evaluate(script)
+   })
+  }
  }
- pages.set(target.id,{update,socket})
+ pages.set(target.id,{update,socket,mount})
  socket.onopen=()=>{send('Page.enable',{});mount();started=true}
  socket.onmessage=e=>{
   const m=JSON.parse(e.data)
   if(m.method==='Page.loadEventFired'&&started)mount()
-  if(m.method==='Runtime.bindingCalled'&&m.params.name==='__requestCodexUsage'){
+  if(settings.usage&&m.method==='Runtime.bindingCalled'&&m.params.name==='__requestCodexUsage'){
    let request
    try{request=JSON.parse(m.params.payload)}catch{return}
    const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
@@ -173,7 +217,7 @@ function attach(target){
    }
    update()
   }
-  if(m.method==='Runtime.bindingCalled'&&m.params.name==='__requestInlineHistory'){
+  if(settings.usage&&m.method==='Runtime.bindingCalled'&&m.params.name==='__requestInlineHistory'){
    let request
    try{request=JSON.parse(m.params.payload)}catch{return}
    if(!request||request.id!==active?.id||!active||!Number.isSafeInteger(request.seq))return
@@ -197,5 +241,6 @@ async function scan(){
  }catch{if(++failures>15)process.exit(1)}
  setTimeout(scan,pages.size?5000:750)
 }
-setInterval(()=>{dirty=true;refresh()},30000)
+configure(settings)
+watchFeatures(configure)
 scan()
